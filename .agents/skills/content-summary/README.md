@@ -72,6 +72,7 @@ This skill has no trigger phrases. It has no executable procedure. If you find y
 | v4.6.0 | 2026-09-30 | Enforced 5 Action Archetypes (JIRA_BACKLOG, ADR_DOC, PROMPT_TEMPLATE, TEST_FIXTURE, TAKEAWAY_ONLY) in ai_analysis.md, strictly forbidding Forced Prompt Wrapping and bypassing pending queue for TAKEAWAY_ONLY (ADR-0008). |
 | v5.0.0 | 2026-11-24 | Reorganized report template around Answer-First Pyramid & ADHD-friendly cognitive-load guardrails (RFC: content-summary-v5-reader-first.md, ADR-0009–ADR-0011): 1-sentence plain conclusion on line 1 + minute-bounded next action, merged 3–5 numbered `💡 核心重點`, conditional `📊 一張表看懂` comparison table (`≤5 rows`), Just-in-Time inline analogies (`Zone A+`), and modular per-topic `<details>` accordions (`🔍 深入解構` + `🧭 對我的意義與來源資訊`). |
 | v5.1.0 | 2026-11-26 | Added Archetype Priority to `ai_analysis.md`: one suggestion per source item; `JIRA_BACKLOG`/`PROMPT_TEMPLATE`/`TEST_FIXTURE` > `ADR_DOC` > `TAKEAWAY_ONLY`; lower candidates are discarded; `ADR_DOC` requires a named in-repo decision; `TAKEAWAY_ONLY` is now discarded and no longer logged to `suggestions_filtered.md`, superseding the v4.6.0 routing (ADR-0012; RCA `daily_workflow_rca_2026-11-26_V1`). |
+| v5.2.0 | 2026-12-03 | Decoupled report-level `⚡ 下一步` from `ai_analysis.md` backlog archetypes (ADR-0013): omitted `⚡ 下一步` on `★☆☆☆☆–★★☆☆☆` reports, forbade bare `"純觀念吸收，無需待辦"` on `★★★★☆–★★★★★` reports, introduced 4 report-level action modes while keeping `suggestions_pending.md` strict, and removed the `>` blockquote prefix from `**🎯 一句話結論**` so viewers render it at full contrast. |
 
 ## Architecture Decisions
 
@@ -207,6 +208,22 @@ This skill has no trigger phrases. It has no executable procedure. If you find y
 **Decision**: (B). Each source item emits exactly one suggestion, chosen by priority `JIRA_BACKLOG`/`PROMPT_TEMPLATE`/`TEST_FIXTURE` > `ADR_DOC` > `TAKEAWAY_ONLY`. Lower-priority candidates are discarded, not logged. `TAKEAWAY_ONLY` is discarded entirely (not written to pending or filtered; existing filtered history is untouched), superseding ADR-0008's routing to `suggestions_filtered.md`. `ADR_DOC` additionally requires a named pending design decision in this repo, otherwise `TAKEAWAY_ONLY`.
 
 **Consequences**: ADRs appear only when no concrete artifact fits. Enforcement is prompt-level; the rubric caps Preference Alignment for violating `ADR_DOC` items. No per-run deduplication or caps yet (open RCA items).
+
+### ADR-0013: Decouple Report `⚡ 下一步` Micro-Actions from Backlog Action Archetypes
+
+**Status**: Accepted · **Date**: 2026-12-03
+
+**Context**: After ADR-0012 tightened `ADR_DOC` eligibility, workers conflated the strict backlog queue (`ai_analysis.md`) with the report-level `⚡ 下一步` header. Because `output_template.md` offered `"純觀念吸收，無需待辦"` as a zero-risk fallback, over 85% of post-tightening reports — including ~81% of `★★★★☆` system design, AI engineering, and career articles — defaulted to `"純觀念吸收，無需待辦"`, while `★☆☆☆☆–★★☆☆☆` promos also repeated the boilerplate.
+
+**Options**: (A) Add new backlog archetypes (e.g., `STUDY_NOTE`/`INTERVIEW_PREP`) to `suggestions_pending.md`; (B) Keep `suggestions_pending.md` strict and decouple report-level `⚡ 下一步` into rating-gated reader micro-actions.
+
+**Decision**: (B). Keep `ai_analysis.md` backlog archetypes unchanged to prevent recreating backlog bloat, and update `output_template.md`, `summarise.md`, and worker personas so `⚡ 下一步` is rating-gated:
+- `★☆☆☆☆–★★☆☆☆`: Omit `⚡ 下一步` completely (supported gracefully by `discord_reports` formatter).
+- `★★★☆☆`: Emit a micro-action or When-Then trigger when useful; allow `"純觀念吸收，無需待辦"` or omission for pure FYI digests.
+- `★★★★☆–★★★★★`: Forbid bare `"純觀念吸收，無需待辦"`; require one of 4 modes — Execution Action (minutes), Active Recall / Knowledge Capture (5–10 min), Situational Trigger (`When-Then`), or Merge into Existing Proposal.
+- Additionally, render `**🎯 一句話結論**` as a standalone full-contrast line (no `>` blockquote prefix) so Markdown and Discord viewers do not gray out the primary takeaway.
+
+**Consequences**: High-signal `★★★★☆+` reports now turn reading into retention or behavioral triggers without flooding `suggestions_pending.md`, low-star promos no longer display passive-action boilerplate, and the top conclusion stays visually prominent. Forward-only migration applies to new reports.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

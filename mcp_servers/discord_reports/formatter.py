@@ -1181,7 +1181,7 @@ def _build_markdown_source_post_plans(
     """Option C: Pure native Discord Markdown + full-width dark-mode PNGs for Table and Mermaid."""
     opener_parts: list[str] = [f"# {src.title}"]
     if src.one_liner:
-        opener_parts.append(f"> **🎯 一句話結論**：{src.one_liner}")
+        opener_parts.append(f"**🎯 一句話結論**：{src.one_liner}")
 
     meta_bits: list[str] = []
     if src.rating:
@@ -1273,7 +1273,7 @@ def _build_markdown_distillation_post_plans(
 
     opener_parts: list[str] = [f"# {dist.title}"]
     if dist.one_liner:
-        opener_parts.append(f"> **🎯 今日一句話結論**：{dist.one_liner}")
+        opener_parts.append(f"**🎯 今日一句話結論**：{dist.one_liner}")
     opener_parts.append(f"-# 📅 {bundle.date} · 📚 {len(bundle.sources)} 篇來源報告")
     if dist.weekly_action:
         opener_parts.append(f"- **⚡ 本週唯一行動**：{dist.weekly_action}")

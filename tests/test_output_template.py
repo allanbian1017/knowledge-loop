@@ -17,6 +17,10 @@ class TestContentSummaryTemplate(unittest.TestCase):
             self.base_dir,
             ".agents/skills/daily-distiller/assets/output_template.md",
         )
+        self.ai_analysis_path = os.path.join(
+            self.base_dir,
+            ".agents/skills/content-summary/references/ai_analysis.md",
+        )
 
     def test_v5_answer_first_pyramid_order(self):
         with open(self.output_template_path, "r", encoding="utf-8") as f:
@@ -91,6 +95,45 @@ class TestContentSummaryTemplate(unittest.TestCase):
         self.assertIn("## 💡 今日核心重點", content)
         self.assertIn("## 📊 跨來源主題速覽", content)
         self.assertIn("<details>", content)
+
+    def test_rating_gated_and_decoupled_next_actions(self):
+        with open(self.output_template_path, "r", encoding="utf-8") as f:
+            template_content = f.read()
+        with open(self.summarise_path, "r", encoding="utf-8") as f:
+            summarise_content = f.read()
+        with open(self.ai_analysis_path, "r", encoding="utf-8") as f:
+            ai_analysis_content = f.read()
+
+        # Template suppresses ⚡ 下一步 on 1-2★ and forbids bare passive fallback on 4-5★
+        self.assertIn("★☆☆☆☆–★★☆☆☆", template_content)
+        self.assertIn("直接省略整行", template_content)
+        self.assertIn("★★★★☆–★★★★★", template_content)
+        self.assertIn("When-Then", template_content)
+
+        # Summarise rules explicitly decouple report next actions from backlog queue
+        self.assertIn("Decoupled from Backlog Queue", summarise_content)
+        self.assertIn('Bare `"純觀念吸收，無需待辦"` is forbidden', summarise_content)
+        for mode in (
+            "Execution Action",
+            "Active Recall / Knowledge Capture",
+            "Situational Trigger (`When-Then`)",
+            "Merge into Existing Proposal",
+        ):
+            self.assertIn(mode, summarise_content, f"summarise.md missing action mode: {mode}")
+
+        # ai_analysis clarifies TAKEAWAY_ONLY only governs backlog queue, not report ⚡ 下一步
+        self.assertIn("與報告 `⚡ 下一步` 解耦", ai_analysis_content)
+
+    def test_one_sentence_conclusion_has_no_blockquote_prefix(self):
+        with open(self.output_template_path, "r", encoding="utf-8") as f:
+            report_tpl = f.read()
+        with open(self.distiller_template_path, "r", encoding="utf-8") as f:
+            distiller_tpl = f.read()
+
+        self.assertIn("\n**🎯 一句話結論**：", report_tpl)
+        self.assertNotIn("> **🎯 一句話結論**", report_tpl)
+        self.assertIn("\n**🎯 今日一句話結論**：", distiller_tpl)
+        self.assertNotIn("> **🎯 今日一句話結論**", distiller_tpl)
 
 
 if __name__ == "__main__":
