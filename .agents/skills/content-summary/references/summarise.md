@@ -14,7 +14,7 @@ Check `$DATA_REPO/data/lang_preferences.md` for the `Preferred Report Language` 
 
 | Reading Horizon | Section | Cognitive Budget & Purpose |
 |---|---|---|
-| **3 Seconds (Answer First)** | Hero `🎯 一句話結論` Quote + 3 Vertical Bullets (`⭐ 推薦度` / `⚡ 下一步` / `🔗 來源`) | **Line 1 IS the final answer** in plain words (≤45 chars), followed by 3 left-aligned vertical bullets for instant visual scanning (never crammed onto one `·`-separated line). |
+| **3 Seconds (Answer First)** | Hero `🎯 一句話結論` Quote + 2–3 Vertical Bullets (`⭐ 推薦度` / conditional `⚡ 下一步` / `🔗 來源`) | **Line 1 IS the final answer** in plain words (≤45 chars), followed by left-aligned vertical bullets for instant visual scanning (never crammed onto one `·`-separated line). Omit `⚡ 下一步` on `★☆☆☆☆–★★☆☆☆` reports. |
 | **15 Seconds (Core Skim)** | `## 💡 核心重點` + conditional `## 📊 一張表看懂` | **3–5 numbered 1-line takeaways** (merging old `TL;DR` + `What Can I Learn` to eliminate duplicate summaries) + 1 compact comparison table (`≤5 rows`). |
 | **2 Minutes (Explain Later)** | `## 🔍 深入解構` (Per-Topic `<details>` Accordions) + `🧭 對我的意義與來源資訊` | **1 accordion per module/argument/news item (max 5)**. Each `<summary>` states `N. Topic — 1-line conclusion`; expanding opens **only 2–3 short bullets** with exact mechanisms, formulas, and benchmarks. |
 
@@ -46,8 +46,17 @@ Check `$DATA_REPO/data/lang_preferences.md` for the `Preferred Report Language` 
    - Under `🔍 深入解構`, give each module/argument/news story its **own** `<details>` block (`≤5 total`) containing at most **3 micro-bullets** (`為什麼卡住 / 怎麼解決 / 數據與代價`). Exact formulas and numbers appear **once** here.
    - **GFM Blank-Line Rule**: Always leave **one blank line immediately after `</summary>` and one blank line before `</details>`** so Markdown and `$...$` math render properly.
    - For ultra-short posts (<300 words) fully captured by `💡 核心重點`, omit `🔍 深入解構` entirely!
-6. **Specific Time Estimates on Next Actions**:
-   - `⚡ 下一步` must specify concrete minutes (`花 15 分鐘將 X 寫入 ADR`) or state `"純觀念吸收，無需待辦"`—never vague phrases (`"研究看看"`, `"花點時間了解"`).
+6. **Rating-Gated & Decoupled Next Actions (`⚡ 下一步`)**:
+   - **Decoupled from Backlog Queue**: `⚡ 下一步` serves the human reader's retention and behavior change — it is **independent** of `ai_analysis.md` backlog archetypes. Routing an item to `TAKEAWAY_ONLY` in the suggestion queue does **not** force `⚡ 下一步` to say `"純觀念吸收，無需待辦"`.
+   - **Tiered by Star Rating**:
+     - `★☆☆☆☆–★★☆☆☆` (promos, personal diary posts, low-relevance news): **Omit the `- **⚡ 下一步**` line completely** — do not print boilerplate placeholders.
+     - `★★★☆☆` (moderate signal / news digests): Include a concrete micro-action or When-Then trigger when genuinely useful; for pure FYI digests, `"純觀念吸收，無需待辦"` (or omitting the line) is acceptable.
+     - `★★★★☆–★★★★★` (high-signal content anchored to `$DATA_REPO/data/goals.md`): **Bare `"純觀念吸收，無需待辦"` is forbidden.** Choose the best fit from 4 concrete modes:
+       1. **Execution Action** (explicit minutes, matching an actionable backlog archetype): e.g., `花 15 分鐘將 [X] 整理為 Jira 提案（Epic: PROJ-3）`
+       2. **Active Recall / Knowledge Capture** (explicit 5–10 min drill for system design, LLM architecture, or career interview prep): e.g., `花 5 分鐘用 3 句話口述「離線教師＋線上輕量學生」架構並存入系統設計筆記`
+       3. **Situational Trigger (`When-Then`)** (behavioral cue for workflow, engineering management, or mindset insights): e.g., `下次檢視自動化工作流出現重複人工修正時，先確認能否下放為確定性檢查並設審查輪次上限`
+       4. **Merge into Existing Proposal** (when overlapping an active backlog/ADR theme): e.g., `將 [X 證據或權衡] 補入既有待審提案，無須另開待辦`
+   - **No Vague Verbs**: Never use ambiguous filler (`"研究看看"`, `"了解一下"`, `"花點時間看看"`).
 
 ---
 
@@ -63,7 +72,7 @@ If the source is a truncated preview with no full article body, note `- **⚠️
 
 ## Self-Verification (5 Pre-Send Checks)
 
-1. **3-Second Test**: If the reader reads *only* the top `> 🎯 一句話結論` callout box, do they immediately get (a) the plain-language core answer, (b) star rating, and (c) one concrete minute-bounded next step?
+1. **3-Second Test**: If the reader reads *only* the top `> 🎯 一句話結論` callout box, do they immediately get (a) the plain-language core answer, (b) star rating, and (c) a rating-appropriate `⚡ 下一步` (omitted on `★☆☆☆☆–★★☆☆☆`; never bare `"純觀念吸收，無需待辦"` on `★★★★☆–★★★★★`)?
 2. **Zero Redundancy & ≤30-Line Top Screen**: Is everything above `## 🔍 深入解構` ≤30 lines, with zero duplicate summary sections, zero paragraph walls, and zero raw math formulas?
 3. **Per-Topic Accordion Granularity**: Does clicking any single `<details>` under `🔍 深入解構` open **at most 3 short bullets (~5–6 lines)** rather than a giant wall of text, with blank lines after `</summary>` and before `</details>`?
 4. **Just-in-Time Context & ≤5 Cap**: Are niche terms explained inline (`≤10–12 chars`) right where they appear, and is every list/table/accordion group capped at ≤5 items?

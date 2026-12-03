@@ -39,6 +39,7 @@ It is **no longer** appended to the content report directly.
    - **適用情境**：高信號產業新聞、宏觀趨勢、政策法規調查或純理論性知識，**無需建立任何程式碼、提示詞或待辦項目**。
    - **格式範例**：`[TAKEAWAY_ONLY] 本期核心觀點為 [X 核心總結]，已完整沉澱於內容報告與每日知識提煉中，無須建立額外待辦。`
    - **分流機制**：標記為 `TAKEAWAY_ONLY` 之建議**直接捨棄**：不寫入 `$DATA_REPO/data/suggestions_pending.md`，也不寫入 `$DATA_REPO/data/suggestions_filtered.md`，不交給 `rubric-grader`。核心觀點已沉澱於內容報告與每日知識提煉，無須額外記錄。
+   - **與報告 `⚡ 下一步` 解耦**：`TAKEAWAY_ONLY` 僅控制「不進入待審待辦佇列」，**不等同於**報告頂部的 `⚡ 下一步` 必須寫成「純觀念吸收，無需待辦」。針對 `★★★★☆–★★★★★` 報告，即使建議佇列為 `TAKEAWAY_ONLY`，報告頂部仍須依 `summarise.md` 產出讀者微行動（主動回憶／筆記沉澱、When-Then 情境觸發，或併入既有提案）。
 
 ### Archetype Priority（單一來源項目的原型優先序）
 
