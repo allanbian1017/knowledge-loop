@@ -491,7 +491,10 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     dist_plan = thread_openers[-1]
     assert dist_plan.thread_name == "📰 Daily Digest — 2026-11-25"
     assert dist_plan.is_primary_thread is True
-    assert "> **🎯 今日一句話結論**" in (dist_plan.content or "")
+    assert "**🎯 今日一句話結論**" in (dist_plan.content or "")
+    assert "> **🎯 今日一句話結論**" not in (dist_plan.content or "")
+    assert "> **🎯 一句話結論**" not in src_opener
+    assert "**🎯 一句話結論**" in src_opener
     assert "## 💡 今日核心重點" in (dist_plan.content or "")
     assert "## 📊 跨來源主題速覽" in (dist_plan.content or "")
     assert len(dist_plan.inline_files) == 1

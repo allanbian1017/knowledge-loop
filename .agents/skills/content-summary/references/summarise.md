@@ -14,7 +14,7 @@ Check `$DATA_REPO/data/lang_preferences.md` for the `Preferred Report Language` 
 
 | Reading Horizon | Section | Cognitive Budget & Purpose |
 |---|---|---|
-| **3 Seconds (Answer First)** | Hero `🎯 一句話結論` Quote + 2–3 Vertical Bullets (`⭐ 推薦度` / conditional `⚡ 下一步` / `🔗 來源`) | **Line 1 IS the final answer** in plain words (≤45 chars), followed by left-aligned vertical bullets for instant visual scanning (never crammed onto one `·`-separated line). Omit `⚡ 下一步` on `★☆☆☆☆–★★☆☆☆` reports. |
+| **3 Seconds (Answer First)** | Standalone `**🎯 一句話結論**` Line (no `>` blockquote) + 2–3 Vertical Bullets (`⭐ 推薦度` / conditional `⚡ 下一步` / `🔗 來源`) | **Line 1 IS the final answer** in plain words (≤45 chars) at full contrast (never wrap in `>` blockquote, which grays out the text), followed by left-aligned vertical bullets for instant visual scanning (never crammed onto one `·`-separated line). Omit `⚡ 下一步` on `★☆☆☆☆–★★☆☆☆` reports. |
 | **15 Seconds (Core Skim)** | `## 💡 核心重點` + conditional `## 📊 一張表看懂` | **3–5 numbered 1-line takeaways** (merging old `TL;DR` + `What Can I Learn` to eliminate duplicate summaries) + 1 compact comparison table (`≤5 rows`). |
 | **2 Minutes (Explain Later)** | `## 🔍 深入解構` (Per-Topic `<details>` Accordions) + `🧭 對我的意義與來源資訊` | **1 accordion per module/argument/news item (max 5)**. Each `<summary>` states `N. Topic — 1-line conclusion`; expanding opens **only 2–3 short bullets** with exact mechanisms, formulas, and benchmarks. |
 
@@ -33,7 +33,7 @@ Check `$DATA_REPO/data/lang_preferences.md` for the `Preferred Report Language` 
 ## 6 Hard Cognitive-Load Guardrails
 
 1. **Answer First, Zero Preamble**:
-   - Line 1 after `# {title}` MUST be `> **🎯 一句話結論**` stating the actual takeaway—never `"本文介紹了…"`, `"這篇筆記探討…"`, or `"總結來說…"`.
+   - Line 1 after `# {title}` MUST be a standalone `**🎯 一句話結論**：...` line (no `>` blockquote, so Markdown/Discord viewers do not gray it out) stating the actual takeaway—never `"本文介紹了…"`, `"這篇筆記探討…"`, or `"總結來說…"`.
 2. **One Summary List, Not Three**:
    - Do **not** repeat the summary across separate `TL;DR`, `What Can I Learn`, and `Core Thesis` sections. `🎯 一句話結論` gives the 1-sentence bottom line; `💡 核心重點` gives the 3–5 numbered 1-line takeaways; `🔍 深入解構` explains *how and why*.
 3. **Hard Cap of ≤5 Items & Short 1-Line Bullets**:
@@ -72,7 +72,7 @@ If the source is a truncated preview with no full article body, note `- **⚠️
 
 ## Self-Verification (5 Pre-Send Checks)
 
-1. **3-Second Test**: If the reader reads *only* the top `> 🎯 一句話結論` callout box, do they immediately get (a) the plain-language core answer, (b) star rating, and (c) a rating-appropriate `⚡ 下一步` (omitted on `★☆☆☆☆–★★☆☆☆`; never bare `"純觀念吸收，無需待辦"` on `★★★★☆–★★★★★`)?
+1. **3-Second Test**: If the reader reads *only* the top `**🎯 一句話結論**` block (rendered at full contrast without `>` blockquote), do they immediately get (a) the plain-language core answer, (b) star rating, and (c) a rating-appropriate `⚡ 下一步` (omitted on `★☆☆☆☆–★★☆☆☆`; never bare `"純觀念吸收，無需待辦"` on `★★★★☆–★★★★★`)?
 2. **Zero Redundancy & ≤30-Line Top Screen**: Is everything above `## 🔍 深入解構` ≤30 lines, with zero duplicate summary sections, zero paragraph walls, and zero raw math formulas?
 3. **Per-Topic Accordion Granularity**: Does clicking any single `<details>` under `🔍 深入解構` open **at most 3 short bullets (~5–6 lines)** rather than a giant wall of text, with blank lines after `</summary>` and before `</details>`?
 4. **Just-in-Time Context & ≤5 Cap**: Are niche terms explained inline (`≤10–12 chars`) right where they appear, and is every list/table/accordion group capped at ≤5 items?

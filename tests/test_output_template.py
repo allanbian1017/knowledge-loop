@@ -124,6 +124,17 @@ class TestContentSummaryTemplate(unittest.TestCase):
         # ai_analysis clarifies TAKEAWAY_ONLY only governs backlog queue, not report ⚡ 下一步
         self.assertIn("與報告 `⚡ 下一步` 解耦", ai_analysis_content)
 
+    def test_one_sentence_conclusion_has_no_blockquote_prefix(self):
+        with open(self.output_template_path, "r", encoding="utf-8") as f:
+            report_tpl = f.read()
+        with open(self.distiller_template_path, "r", encoding="utf-8") as f:
+            distiller_tpl = f.read()
+
+        self.assertIn("\n**🎯 一句話結論**：", report_tpl)
+        self.assertNotIn("> **🎯 一句話結論**", report_tpl)
+        self.assertIn("\n**🎯 今日一句話結論**：", distiller_tpl)
+        self.assertNotIn("> **🎯 今日一句話結論**", distiller_tpl)
+
 
 if __name__ == "__main__":
     unittest.main()

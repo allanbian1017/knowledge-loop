@@ -74,6 +74,7 @@ This skill triggers when the user says:
 | v1.3.0 | 2026-06-16 | Made output language globally configurable, defaulting to English and preferring Traditional Chinese. |
 | v1.4.0 | 2026-09-03 | Migrated language lookup from `user_preferences.md` to dedicated `$DATA_REPO/data/lang_preferences.md` (`Preferred Report Language`). |
 | v2.0.0 | 2026-11-24 | Reorganized into Answer-First Pyramid (`🎯 今日一句話結論` + `⚡ 本週唯一行動` → 3–4 numbered `💡 今日核心重點` → `📊 跨來源主題速覽` table → per-pillar `<details>` accordions with Just-in-Time context under `🔍 主題深入解構`), cutting initial cognitive load to ~20 scannable lines (RFC: content-summary-v5-reader-first.md, ADR-0001). |
+| v2.1.0 | 2026-12-03 | Removed `>` blockquote prefix from `**🎯 今日一句話結論**` so Markdown and Discord viewers render the top conclusion at full contrast instead of muted gray (ADR-0002). |
 
 ## Architecture Decisions
 
@@ -86,6 +87,16 @@ This skill triggers when the user says:
 **Decision**: Mirror `content-summary` v5.0 by leading on line 1 with `🎯 今日一句話結論` + minute-bounded `⚡ 本週唯一行動`, followed by 3–4 numbered 1-line takeaways, a 2–4 row cross-source summary table, and individual `<details>` accordions per Pillar (`≤3 short bullets` each, grounding concrete engineering pain points and inline analogies before metrics).
 
 **Consequences**: Reduces initial Distillation reading load to a 15-second single-screen scan while retaining standalone-readable cross-source evidence on click.
+
+### ADR-0002: Full-Contrast `🎯 今日一句話結論` Without Blockquote Prefix
+
+**Status**: Accepted · **Date**: 2026-12-03
+
+**Context**: Wrapping `🎯 今日一句話結論` in a Markdown `>` blockquote caused GitHub, Obsidian, IDE previewers, and Discord to render the headline conclusion in muted gray text, weakening visual hierarchy.
+
+**Decision**: Render `**🎯 今日一句話結論**：...` as a standalone top paragraph without a leading `>` blockquote prefix across `assets/output_template.md`, `distiller_reviewer`, and `discord_reports` formatter output (while keeping legacy `>` inputs parseable).
+
+**Consequences**: The 1-sentence conclusion displays at full foreground contrast on all platforms without breaking parser compatibility for historical distillations.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

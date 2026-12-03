@@ -14,7 +14,7 @@ Defines the output path, filename convention, and Answer-First Pyramid structure
 
 ## Cognitive-Load & Quality Rules
 
-- **Answer First (3-Second Top Block)**: Line 1 after `# Title` MUST be a standalone `> **🎯 今日一句話結論**` quote in plain everyday language (≤45 chars), followed immediately by a `- **⚡ 本週唯一行動**：` bullet with explicit minutes.
+- **Answer First (3-Second Top Block)**: Line 1 after `# Title` MUST be a standalone `**🎯 今日一句話結論**` line (no `>` blockquote, so Markdown/Discord viewers do not gray it out) in plain everyday language (≤45 chars), followed immediately by a `- **⚡ 本週唯一行動**：` bullet with explicit minutes.
 - **1-Screen Skim (~20–25 Lines Above `<details>`)**: Keep `💡 今日核心重點` to 3–4 numbered 1-line bullets and `📊 跨來源主題速覽` to a 2–4 row table (`≤18 chars/cell`). Zero prose walls!
 - **Per-Pillar Accordions (`<details>`)**: Group insights across multiple sources (never 1:1 per report). Put each Pillar in its own `<details>` block (`2–4 max`), containing **at most 3 short bullets** with just-in-time inline analogies and blank lines after `</summary>` and before `</details>`.
 
@@ -25,7 +25,7 @@ Defines the output path, filename convention, and Answer-First Pyramid structure
 ```markdown
 # Knowledge Distillation: [直白具體的主題標題] (YYYY-MM-DD)
 
-> **🎯 今日一句話結論**：[≤45 字白話點破今日跨來源最核心的工程結論，零術語堆疊]
+**🎯 今日一句話結論**：[≤45 字白話點破今日跨來源最核心的工程結論，零術語堆疊；禁止使用 `>` 引言區塊]
 
 - **⚡ 本週唯一行動**：[1 個具體可動手的行動 + 明確分鐘數]
 
