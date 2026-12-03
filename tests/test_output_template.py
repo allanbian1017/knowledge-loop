@@ -135,6 +135,36 @@ class TestContentSummaryTemplate(unittest.TestCase):
         self.assertIn("\n**🎯 今日一句話結論**：", distiller_tpl)
         self.assertNotIn("> **🎯 今日一句話結論**", distiller_tpl)
 
+    def test_v53_problem_first_paired_bullets_and_failure_traces(self):
+        with open(self.output_template_path, "r", encoding="utf-8") as f:
+            template_content = f.read()
+        with open(self.summarise_path, "r", encoding="utf-8") as f:
+            summarise_content = f.read()
+        with open(self.distiller_template_path, "r", encoding="utf-8") as f:
+            distiller_content = f.read()
+
+        # Report template enforces paired 卡在哪/怎麼解, optional context framing, problem column, and failure traces
+        self.assertIn("## 🎯 先看懂背景", template_content)
+        self.assertIn("- **卡在哪**：", template_content)
+        self.assertIn("- **怎麼解**：", template_content)
+        self.assertIn("你實際會看到的現象", template_content)
+        self.assertIn("- **🔍 失敗現場還原**：", template_content)
+        self.assertIn("- **⚙️ 解法怎麼運作**：", template_content)
+        self.assertIn("- **⚖️ 數據與代價**：", template_content)
+        self.assertIn("證據邊界", template_content)
+
+        # Summarise rules enforce zero-jargon problem invariant and single-topic vs. multi-story adaptation
+        self.assertIn("Zero Solution Jargon Inside Problem Descriptions", summarise_content)
+        self.assertIn("Content-Type Adaptation", summarise_content)
+        self.assertIn("同場社群快訊", summarise_content)
+
+        # Daily distiller mirrors paired 卡在哪/怎麼解 and failure trace structure
+        self.assertIn("- **卡在哪**：", distiller_content)
+        self.assertIn("- **怎麼解**：", distiller_content)
+        self.assertIn("🔍 失敗現場還原", distiller_content)
+        self.assertIn("</summary>\n\n", distiller_content)
+        self.assertIn("\n\n</details>", distiller_content)
+
 
 if __name__ == "__main__":
     unittest.main()

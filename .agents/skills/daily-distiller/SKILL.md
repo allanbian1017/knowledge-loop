@@ -30,10 +30,10 @@ Read `assets/output_template.md` — it defines the file path, Answer-First Pyra
 ### Step 4: Synthesize (Answer First, Explain Later)
 Check `$DATA_REPO/data/lang_preferences.md` for the `Preferred Report Language` configuration, and produce the distillation document in that language (defaulting to **English** if not configured):
 
-1. **Top Callout (`🎯 今日一句話結論` + `⚡ 本週唯一行動`)** — State the single overarching answer in plain everyday words (≤45 chars) on line 1, plus one concrete action with explicit minutes.
-2. **`## 💡 今日核心重點` (Numbered 1–4, 1 short sentence each)** — Cross-source takeaways in plain language with zero paragraph walls or undefined buzzwords.
-3. **`## 📊 跨來源主題速覽` (Compact Table, 2–4 rows)** — Map each Pillar to `卡在哪裡（痛點） | 怎麼解決（白話直覺） | 系統連結與來源` (`≤18 chars/cell`).
-4. **`## 🔍 主題深入解構（點擊展開細節）`** — 2–4 individual `<details>` accordions (one per Pillar, plus 1 final synthesis accordion if needed), each opening **only 3 short bullets** (`痛點與脈絡 / 關鍵機制與證據 / 如何串聯進系統`), with just-in-time inline analogies and blank lines after `</summary>` and before `</details>`.
+1. **Top Block (`**🎯 今日一句話結論**` + `⚡ 本週唯一行動`)** — State the single overarching answer in plain everyday words (≤45 chars, no `>` blockquote) on line 1, plus one concrete action with explicit minutes.
+2. **`## 💡 今日核心重點` (Numbered 1–4, paired `卡在哪 → 怎麼解`)** — Lead each item with an observable cross-source problem headline, followed by `卡在哪` (zero solution jargon) paired immediately with `怎麼解`.
+3. **`## 📊 跨來源主題速覽` (Compact Table, 2–4 rows)** — Map each Pillar to `你實際會撞上的痛點 | 核心解法直覺 | 對應來源` (`≤25 chars/cell`).
+4. **`## 🔍 主題深入解構（點擊展開細節）`** — 2–4 individual `<details>` accordions (one per Pillar), each opening **`🔍 失敗現場還原`** (jargon-free step-by-step trace), **`⚙️ 關鍵機制與證據`**, and **`⚖️ 系統串聯與代價`**, with just-in-time inline analogies and blank lines after `</summary>` and before `</details>`.
 
 ### Step 5: Save Output
 Save to:

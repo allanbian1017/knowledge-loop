@@ -75,6 +75,7 @@ This skill triggers when the user says:
 | v1.4.0 | 2026-09-03 | Migrated language lookup from `user_preferences.md` to dedicated `$DATA_REPO/data/lang_preferences.md` (`Preferred Report Language`). |
 | v2.0.0 | 2026-11-24 | Reorganized into Answer-First Pyramid (`🎯 今日一句話結論` + `⚡ 本週唯一行動` → 3–4 numbered `💡 今日核心重點` → `📊 跨來源主題速覽` table → per-pillar `<details>` accordions with Just-in-Time context under `🔍 主題深入解構`), cutting initial cognitive load to ~20 scannable lines (RFC: content-summary-v5-reader-first.md, ADR-0001). |
 | v2.1.0 | 2026-12-03 | Removed `>` blockquote prefix from `**🎯 今日一句話結論**` so Markdown and Discord viewers render the top conclusion at full contrast instead of muted gray (ADR-0002). |
+| v2.2.0 | 2026-12-03 | Upgraded to Problem-First Answer Pyramid (`content-summary` v5.3 alignment; [RCA 2026-12-03 V1](../../../docs/rca/content_summary_rca_2026-12-03_V1.md), ADR-0003) while keeping v2.1's full-contrast `**🎯 今日一句話結論**` intact: paired `卡在哪` (zero solution jargon) → `怎麼解` bullets in `💡 今日核心重點`, problem-anchored `📊 跨來源主題速覽`, and step-by-step `🔍 失敗現場還原` traces inside per-pillar `<details>` accordions. |
 
 ## Architecture Decisions
 
@@ -97,6 +98,16 @@ This skill triggers when the user says:
 **Decision**: Render `**🎯 今日一句話結論**：...` as a standalone top paragraph without a leading `>` blockquote prefix across `assets/output_template.md`, `distiller_reviewer`, and `discord_reports` formatter output (while keeping legacy `>` inputs parseable).
 
 **Consequences**: The 1-sentence conclusion displays at full foreground contrast on all platforms without breaking parser compatibility for historical distillations.
+
+### ADR-0003: Problem-First Context & Observable Failure Patterns in Daily Distillation (v2.2)
+
+**Status**: Accepted · **Date**: 2026-12-03
+
+**Context**: Following [RCA 2026-12-03 V1](../../../docs/rca/content_summary_rca_2026-12-03_V1.md), v2.0/v2.1 distillations suffered the same ≤45-char slogan over-compression in `💡 今日核心重點` as `content-summary` v5.0: cross-source bullets named solutions (`MCP`, `Outbox`, `Flex`) before establishing the shared engineering failure, forcing readers to infer why each pillar mattered.
+
+**Decision**: Preserve ADR-0002's standalone full-contrast `**🎯 今日一句話結論**` (≤45 chars, no `>` blockquote), and align `daily-distiller` with `content-summary` v5.3 by upgrading `💡 今日核心重點` to paired `卡在哪` (zero solution jargon) → `怎麼解` items, anchoring `📊 跨來源主題速覽` on observable pain (`你實際會撞上的痛點`), and opening each Pillar `<details>` accordion with a jargon-free `🔍 失敗現場還原` trace (`1. … → 2. … → 3. …`) mapped to `⚙️ 關鍵機制與證據` and `⚖️ 系統串聯與代價`.
+
+**Consequences**: Every distillation pillar is self-explanatory even if the reader has not opened the underlying individual reports, while preserving the compact 2–4 pillar collapsible layout and full-contrast headline.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.
