@@ -76,6 +76,7 @@ This skill triggers when the user says:
 | v2.0.0 | 2026-11-24 | Reorganized into Answer-First Pyramid (`🎯 今日一句話結論` + `⚡ 本週唯一行動` → 3–4 numbered `💡 今日核心重點` → `📊 跨來源主題速覽` table → per-pillar `<details>` accordions with Just-in-Time context under `🔍 主題深入解構`), cutting initial cognitive load to ~20 scannable lines (RFC: content-summary-v5-reader-first.md, ADR-0001). |
 | v2.1.0 | 2026-12-03 | Removed `>` blockquote prefix from `**🎯 今日一句話結論**` so Markdown and Discord viewers render the top conclusion at full contrast instead of muted gray (ADR-0002). |
 | v2.2.0 | 2026-12-03 | Upgraded to Problem-First Answer Pyramid (`content-summary` v5.3 alignment; [RCA 2026-12-03 V1](../../../docs/rca/content_summary_rca_2026-12-03_V1.md), ADR-0003) while keeping v2.1's full-contrast `**🎯 今日一句話結論**` intact: paired `卡在哪` (zero solution jargon) → `怎麼解` bullets in `💡 今日核心重點`, problem-anchored `📊 跨來源主題速覽`, and step-by-step `🔍 失敗現場還原` traces inside per-pillar `<details>` accordions. |
+| v3.0.0 | 2026-12-09 | Aligned with `content-summary` v6.0 Information Radar & Knowledge Adoption Intelligence (ADR-0004; [RCA 2026-12-09 V1](../../../docs/rca/daily_workflow_rca_2026-12-09_V1.md), [Plan](../../../docs/plan/information-radar-v6-adoption-intelligence-plan.md)): replaced `≤45 char` headline and forced `⚡ 本週唯一行動` with 2–4 sentence `🎯 今日脈絡總覽` and optional `⚡ 今日高優先採用機會` (strictly `ADOPT_NOW`/`EXPERIMENT`), replaced forced `卡在哪 → 怎麼解` with natural comprehension-first `###` sections, added `⚖️ 證據邊界與來源清單`, and added GWT `evals/evals.json`. |
 
 ## Architecture Decisions
 
@@ -108,6 +109,16 @@ This skill triggers when the user says:
 **Decision**: Preserve ADR-0002's standalone full-contrast `**🎯 今日一句話結論**` (≤45 chars, no `>` blockquote), and align `daily-distiller` with `content-summary` v5.3 by upgrading `💡 今日核心重點` to paired `卡在哪` (zero solution jargon) → `怎麼解` items, anchoring `📊 跨來源主題速覽` on observable pain (`你實際會撞上的痛點`), and opening each Pillar `<details>` accordion with a jargon-free `🔍 失敗現場還原` trace (`1. … → 2. … → 3. …`) mapped to `⚙️ 關鍵機制與證據` and `⚖️ 系統串聯與代價`.
 
 **Consequences**: Every distillation pillar is self-explanatory even if the reader has not opened the underlying individual reports, while preserving the compact 2–4 pillar collapsible layout and full-contrast headline.
+
+### ADR-0004: Comprehension-First Synthesis & Verified Adoption Rollup (v3.0)
+
+**Status**: Accepted · **Date**: 2026-12-09 (Supersedes ADR-0001–ADR-0003)
+
+**Context**: Just like `content-summary` v5.3, `daily-distiller` v2.2 enforced a `≤45 char` single-sentence headline, forced every cross-source theme into `卡在哪 → 怎麼解`, and mandated an `⚡ 本週唯一行動` even on pure awareness days.
+
+**Decision**: Align `daily-distiller` v3.0 with `content-summary` v6.0: lead with a 2–4 sentence `🎯 今日脈絡總覽`, make `⚡ 今日高優先採用機會` strictly conditional on verified `ADOPT_NOW`/`EXPERIMENT` items from today's reports, use natural comprehension-first `###` subsections under `💡 今日核心重點` and optional non-redundant `🔍 主題深入解構`, make `📊 跨來源主題速覽` optional (never empty), and preserve cross-source evidence caveats in `⚖️ 證據邊界與來源清單`.
+
+**Consequences**: Daily distillations read naturally across both technical and news days, stop inventing weekly tasks, and map cleanly into `discord_reports/formatter.py`'s dual-format parser while remaining backward-compatible with historical v2.x distillations.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

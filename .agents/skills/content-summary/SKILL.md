@@ -1,6 +1,6 @@
 ---
 name: content-summary
-description: "Shared content summarisation and AI analysis pipeline. Provides reusable references for thesis-driven analysis quality rules, AI analysis with user-preference calibration, and suggestion logging. Referenced by ingest skills (ingest-newsletter, ingest-threads, ingest-youtube, ingest-website). Do not invoke this skill directly."
+description: "Shared content summarisation and AI analysis pipeline. Provides reusable references for Information Radar v6.0 comprehension-first reporting, grounded adoption intelligence, and structured suggestion staging. Referenced by ingest skills (ingest-newsletter, ingest-threads, ingest-youtube, ingest-website). Do not invoke this skill directly."
 ---
 
 # content-summary
@@ -13,8 +13,8 @@ This skill follows the same pattern as `gws-shared`: it provides reusable rules 
 
 | File | When to read | What it provides |
 |---|---|---|
-| `references/output_template.md` | Before structuring the report | Standard v5.3 Problem-First Answer Pyramid template: standalone `**🎯 一句話結論**` + rating-gated `⚡ 下一步`, conditional single-topic `🎯 先看懂背景`, 3–5 numbered `💡 核心重點` (`卡在哪 → 怎麼解` pairs), problem-anchored `📊 一張表看懂`, and per-topic `<details>` accordions (`🔍 失敗現場還原` / `⚙️ 解法怎麼運作` / `⚖️ 數據與代價` + `🧭 對我的意義與來源資訊`) |
-| `references/summarise.md` | Before generating any summary | Configurable output language rules, Problem-First Inverted Pyramid (3s → 20s → 2m) hierarchy, Three-Zone rule with Zone A+ inline analogies & illustrative scenario framing, zero-jargon problem invariant, content-type adaptation (single-topic vs. multi-story), and rating-gated next-action guardrails |
-| `references/ai_analysis.md` | Before generating the AI analysis | Field definitions, `$DATA_REPO/data/goals.md` + `$DATA_REPO/data/user_preferences.md` calibration instructions |
-| `references/suggestion_log.md` | After generating the AI analysis | Append format and rules for `$DATA_REPO/data/suggestions_pending.md` |
+| `references/output_template.md` | Before structuring the report | Standard v6.0 Information Radar & Knowledge Adoption Intelligence template: `中文主旨`, `🎯 30 秒理解` (score, reason, action, optional next step, link), variable 1–5 `💡 核心重點`, conditional `📊 一張表看懂`, conditional non-redundant `🔍 深入解構`, visible top-level `🧭 對我的意義`, 8-field `⚡ Adoption Intelligence`, 4-field `📚 知識庫收藏建議`, `⚖️ 證據邊界與來源資訊`, and 3-tier Adaptive Value Minimalism |
+| `references/summarise.md` | Before generating any summary | Comprehension-first priority order (`Semantic clarity > Causal completeness > Source fidelity > Information density > Brevity`), 6-step internal CoT, context-before-terminology & anti-metaphor rules, 7 source-adaptive narratives, 1–5/5 relevance calibration, 5-verdict adoption rules, untrusted-data security, and 5-category internal self-review |
+| `references/ai_analysis.md` | Before staging adoption suggestions | Personal context grounding (`$DATA_REPO/data/system_context.md`, `goals.md`, `user_preferences.md`), 2-axis Adoption Verdict (`ADOPT_NOW`/`EXPERIMENT`) × Action Archetype (`JIRA_BACKLOG`/`ADR_DOC`/`PROMPT_TEMPLATE`/`TEST_FIXTURE`) staging rules, and binary Go/No-Go checkpoint requirement |
+| `references/suggestion_log.md` | After generating the adoption analysis | Append format and JSON staging rules for `$DATA_REPO/data/suggestions_pending/` |
 | `references/filename_rules.md` | Before writing any report file | Path sanitisation and directory naming convention |

@@ -852,3 +852,184 @@ def test_server_resolves_knowledge_loop_data_repo_env(tmp_path, monkeypatch):
     res = _publish_daily_reports_impl(date="2026-11-26", dry_run=True)
     assert res["status"] == "dry_run"
     assert res["posts_planned"] >= 1
+
+
+def test_v6_full_report_progressive_thread_split_and_non_empty_table_caption(tmp_path):
+    """v6.0 full report renders 4-layer Discord thread split and never emits a bare empty table heading."""
+    yt_dir = tmp_path / "reports" / "YouTube_2026_12_09"
+    yt_dir.mkdir(parents=True)
+    v6_report = yt_dir / "Agent_Migrations_v6.md"
+    v6_report.write_text(
+        "# Agent Migrations with ast-grep\n\n"
+        "**中文主旨**：說明如何搭配靜態語法規則與一次性遷移指南避免 AI 遷移只做一半。\n\n"
+        "## 🎯 30 秒理解\n\n"
+        "講者分享把 JavaScript 專案從 Promise 遷移到 Effect 的經驗。單靠提示詞常漏改，單靠規則會逼 AI 走捷徑。\n\n"
+        "**相關性評分**：4 / 5\n\n"
+        "**評分理由**：永久與暫時 Skill 分離可直接應用於 knowledge-loop。\n\n"
+        "**建議處理**：小規模驗證\n\n"
+        "**⚡ 建議下一步**：在本次改版中分離永久 Skill 與過渡計畫。\n\n"
+        "🔗 [原文連結](https://youtube.com/watch?v=example123)\n\n"
+        "## 💡 核心重點\n\n"
+        "### 編譯與既有測試全過，不代表遷移真的完成\n\n"
+        "AI 可能保留舊介面並吞掉錯誤，使既有測試仍亮綠燈。\n\n"
+        "### 必須把永久最佳實踐指南與一次性遷移指南分開\n\n"
+        "暫時指南在遷移結束後直接刪除，避免過時工具殘留污染後續任務。\n\n"
+        "## 📊 一張表看懂\n\n"
+        "| 組合 | 完成度 | 捷徑傾向 |\n"
+        "|---|---|---|\n"
+        "| 僅 Skill | 中等 | 低 |\n"
+        "| 遷移 Skill＋規則 | 高 | 低 |\n\n"
+        "## 🔍 深入解構\n\n"
+        "### 為什麼遷移中段正式環境錯誤率反而上升？\n\n"
+        "因為原本被靜默吞掉的失敗情境被迫顯式暴露出來。\n\n"
+        "## 🧭 對我的意義（Personal Relevance）\n\n"
+        "- 直接對應 knowledge-loop 的永久 Skill 維護痛點。\n\n"
+        "## ⚡ Adoption Intelligence｜如何採用\n\n"
+        "### 加入確定性報告結構檢查腳本\n\n"
+        "**採用決策**：EXPERIMENT\n\n"
+        "**驗證方式**：跑在 16 篇樣本上，0 誤報則 Go。\n\n"
+        "## 📚 知識庫收藏建議\n\n"
+        "**是否值得收藏原文：** 值得收藏\n\n"
+        "## ⚖️ 證據邊界與來源資訊\n\n"
+        "- 僅有語音逐字稿，未包含投影片數字。\n\n"
+        "<details>\n"
+        "<summary>📄 <b>展開原始內容</b>（Raw Content — 僅 YouTube / Threads）</summary>\n\n"
+        "## Fake Transcript Heading\n"
+        "Raw transcript text should never leak into parsed sections.\n\n"
+        "</details>\n",
+        encoding="utf-8",
+    )
+
+    bundle = discover_daily_reports(tmp_path, "2026-12-09")
+    assert len(bundle.sources) == 1
+    src = bundle.sources[0]
+    assert src.is_v6 is True
+    assert src.rating == "4 / 5"
+    assert src.recommended_action == "小規模驗證"
+    assert src.source_url == "https://youtube.com/watch?v=example123"
+    assert "Fake Transcript Heading" not in (src.evidence_and_source or "")
+
+    plans = build_daily_delivery_plan(bundle, mode="per_report", channel_type="forum")
+    all_contents = [p.content or "" for p in plans]
+    full_text = "\n---\n".join(all_contents)
+
+    assert "**中文主旨**" in all_contents[0]
+    assert "## 🎯 30 秒理解" in all_contents[0]
+    assert "## 💡 核心重點" in full_text
+    assert "### 編譯與既有測試全過，不代表遷移真的完成" in full_text
+    # Table heading MUST have non-empty body right underneath (never bare trailing heading)
+    assert "## 📊 一張表看懂" in full_text
+    for c in all_contents:
+        if "## 📊 一張表看懂" in c:
+            after_table = c.split("## 📊 一張表看懂", 1)[1].strip()
+            assert after_table, "Table heading must never be emitted with an empty body"
+    assert "## 🔍 深入解構" in full_text
+    assert "## 🧭 對我的意義（Personal Relevance）" in full_text
+    assert "## ⚡ Adoption Intelligence｜如何採用" in full_text
+    assert "## 📚 知識庫收藏建議" in full_text
+    assert "## ⚖️ 證據邊界與來源資訊" in full_text
+    assert "Raw transcript text" not in full_text
+
+
+def test_v6_skip_card_omits_optional_sections_and_empty_table(tmp_path):
+    """1–2/5 Skip Card omits 💡, 📊, 🔍, and 📚 cleanly without empty headings."""
+    nl_dir = tmp_path / "reports" / "Newsletter_2026_12_09"
+    nl_dir.mkdir(parents=True)
+    (nl_dir / "Promo_Noise.md").write_text(
+        "# Generic Webinar Promo\n\n"
+        "**中文主旨**：廠商推銷活動通知，無實質技術資訊。\n\n"
+        "## 🎯 30 秒理解\n\n"
+        "本信件僅為商業活動報名宣傳，未提供技術細節或實測數據。\n\n"
+        "**相關性評分**：1 / 5\n\n"
+        "**評分理由**：純商業行銷信件，與既有專案無關。\n\n"
+        "**建議處理**：略過\n\n"
+        "🔗 [原文連結](https://example.com/promo)\n\n"
+        "## 🧭 對我的意義（Personal Relevance）\n\n"
+        "- 與目前系統與目標無關。\n\n"
+        "## ⚡ Adoption Intelligence｜如何採用\n\n"
+        "**採用決策**：SKIP — 純行銷活動，無採用價值。\n\n"
+        "## ⚖️ 證據邊界與來源資訊\n\n"
+        "- 來源：Marketing Newsletter · https://example.com/promo\n",
+        encoding="utf-8",
+    )
+
+    bundle = discover_daily_reports(tmp_path, "2026-12-09")
+    plans = build_daily_delivery_plan(bundle, mode="per_report", channel_type="forum")
+    joined = "\n".join(p.content or "" for p in plans)
+    assert "## 💡 核心重點" not in joined
+    assert "## 📊 一張表看懂" not in joined
+    assert "## 🔍 深入解構" not in joined
+    assert "## 📚 知識庫收藏建議" not in joined
+    assert "## ⚡ Adoption Intelligence｜如何採用" in joined
+
+
+def test_legacy_v53_preserves_background_context_and_nested_indentation(tmp_path):
+    """Legacy v5.3 reports no longer silently drop `## 🎯 先看懂背景` or strip nested bullet indentation."""
+    web_dir = tmp_path / "reports" / "Website_2026_12_09"
+    web_dir.mkdir(parents=True)
+    (web_dir / "Legacy_v53.md").write_text(
+        "# Legacy Deep Dive\n\n"
+        "**🎯 一句話結論**：舊版單句摘要。\n\n"
+        "- **⭐ 推薦度**：★★★★☆（有參考價值）\n"
+        "- **🔗 來源**：[Website](https://example.com/v53)\n\n"
+        "## 🎯 先看懂背景\n\n"
+        "> 貫穿場景：跨節點排程系統需要避免重複執行。\n\n"
+        "## 💡 核心重點\n\n"
+        "1. **背景工作容易重複派發**\n"
+        "   - **卡在哪**：節點重啟後任務被重複領取。\n"
+        "   - **怎麼解**：使用交易鎖定任務狀態。\n",
+        encoding="utf-8",
+    )
+
+    bundle = discover_daily_reports(tmp_path, "2026-12-09")
+    src = bundle.sources[0]
+    assert src.is_v6 is False
+    assert "跨節點排程系統" in src.background_context
+    assert any(kp.startswith("   - **卡在哪**") for kp in src.key_points)
+
+    plans = build_daily_delivery_plan(bundle, mode="per_report", channel_type="forum")
+    opener = plans[0].content or ""
+    assert "## 🎯 先看懂背景" in opener
+    assert "跨節點排程系統" in opener
+
+
+def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
+    """v3.0 Knowledge Distillation parses overview prose, adoption highlights, and non-empty table caption."""
+    dist_dir = tmp_path / "reports" / "distillations"
+    dist_dir.mkdir(parents=True)
+    (dist_dir / "Knowledge_Distillation_2026_12_09.md").write_text(
+        "# Knowledge Distillation: Agent Verification & Skill Hygiene (2026-12-09)\n\n"
+        "## 🎯 今日脈絡總覽\n\n"
+        "今日兩篇核心來源共同指出，單靠自然語言提示詞不足以約束 AI Agent 的長期行為，必須搭配確定性驗證工具。\n\n"
+        "## ⚡ 今日高優先採用機會\n\n"
+        "- **[EXPERIMENT]** 加入結構檢查腳本 → **應用位置**：knowledge-loop · **驗證／Go-No-Go**：0 誤報則 Go\n\n"
+        "## 💡 今日核心重點\n\n"
+        "### 把可驗證條件下放給確定性腳本，讓 Skill 專注在語意引導\n\n"
+        "兩篇來源都驗證了規則與指南分工能同時提高完成度與降低成本。\n\n"
+        "## 📊 跨來源主題速覽\n\n"
+        "| 主題支柱 | 共同情境 | 核心方向 | 對應來源 |\n"
+        "|---|---|---|---|\n"
+        "| 驗證分工 | Agent 走捷徑 | 腳本＋指南並用 | YouTube, Website |\n\n"
+        "## 🔍 主題深入解構\n\n"
+        "### 確定性檢查無法覆蓋的商業邏輯邊界\n\n"
+        "靜態檢查只能保證結構與規則，商業邏輯仍需人類審查。\n\n"
+        "## ⚖️ 證據邊界與來源清單\n\n"
+        "- YouTube 來源缺少投影片原始數字。\n",
+        encoding="utf-8",
+    )
+
+    bundle = discover_daily_reports(tmp_path, "2026-12-09")
+    assert bundle.distillation is not None
+    assert bundle.distillation.is_v6 is True
+    plans = build_daily_delivery_plan(bundle, mode="per_report", channel_type="forum")
+    joined = "\n".join(p.content or "" for p in plans)
+    assert "## 🎯 今日脈絡總覽" in joined
+    assert "## ⚡ 今日高優先採用機會" in joined
+    assert "## 📊 跨來源主題速覽" in joined
+    assert "## 🔍 主題深入解構" in joined
+    assert "## ⚖️ 證據邊界與來源清單" in joined
+    for p in plans:
+        c = p.content or ""
+        if "## 📊 跨來源主題速覽" in c:
+            assert c.split("## 📊 跨來源主題速覽", 1)[1].strip()
+

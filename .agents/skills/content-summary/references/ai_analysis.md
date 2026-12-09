@@ -1,80 +1,89 @@
-# AI Analysis (Suggestion Generation)
+# AI Analysis & Adoption Suggestion Staging (v6.0)
 
-This analysis scores the content's relevance to the user's goals and generates a calibrated suggestion to be added to the pending backlog or routed appropriately.
-It is **no longer** appended to the content report directly.
+This reference defines how worker subagents ground personal relevance and stage actionable adoption proposals (`ADOPT_NOW` / `EXPERIMENT`) for `rubric-grader` and `review-suggestions`.
 
-*Note: The fields here overlap with Layers 4-5 in the report template. Report layers are learning artefacts for human reading; this suggestion log is an action queue for programmatic review by `review-suggestions`.*
+The human-readable `## 🧭 對我的意義（Personal Relevance）` and `## ⚡ Adoption Intelligence｜如何採用` sections live inside the report itself; this staging contract governs **only** what enters the programmatic suggestion review queue (`$DATA_REPO/data/suggestions_pending/`).
 
 ## Prerequisites — Read Before Generating
 
-> ⚠️ 產生分析建議前，必須：
-> 1. 讀取 `$DATA_REPO/data/goals.md` 取得使用者當前目標
-> 2. 若 `$DATA_REPO/data/user_preferences.md` 存在，讀取使用者偏好檔案，用其校準：
->    - **建議下一步**：優先使用者偏好的行動類型，避免使用者常拒絕的類型
->    - 依據內容本質嚴格匹配【5 大行動原型（Action Archetypes）】，嚴禁為非提示詞主題強制包裝提示詞
-
-## 5 大行動原型（Action Archetypes）
-
-每一條建議必須明確歸屬於以下 5 大原型之一，並在建議開頭標註原型標籤：
-
-1. `JIRA_BACKLOG`：
-   - **適用情境**：複雜系統架構設計、分散式資料副本、狀態機併發控制、模型分級路由等需要結構化跟進的工程設計。
-   - **格式範例**：`[JIRA_BACKLOG] 本週花 15 分鐘，將 [X 架構原則] 整理為 Jira 待辦項目提案（目標 Epic: PROJ-3），包含具體驗收條件與架構設計邊界，不另建自動化代碼。`
-   - **生命週期**：在 `$DATA_REPO/data/suggestions_pending.md` 呈現為待審提案，使用者審查通過後，由代理人調用 Atlassian MCP (`createJiraIssue`) 建立正式 Jira issue。
-
-2. `ADR_DOC`：
-   - **適用情境**：架構權衡（Trade-offs）、設計反模式（Anti-patterns）、系統選型邊界（如 MCP vs Local Function Calling）。
-   - **格式範例**：`[ADR_DOC] 本週花 15 分鐘，將 [X 架構權衡] 整理為 1 篇技術決策紀錄存入 docs/adr/，明確定義選型邊界，不另建自動化工具。`
-
-3. `PROMPT_TEMPLATE`：
-   - **適用情境**：**嚴格僅限於具備人機互動或裁判特性的提示詞工具**（例如：模擬面試評分器、薪資談判教練、LLM-as-a-Judge 裁判、代碼風格去機器人化糾錯）。
-   - **❌ 絕對禁止**：嚴禁將一般產業新聞、政策法規、政治事件或後端架構理論包裝為 `$DATA_REPO/data/prompts/` 模板（違者觸發 Forced Prompt Wrapping 硬否決）。
-   - **格式範例**：`[PROMPT_TEMPLATE] 本週花 15 分鐘，將 [X 互動評估框架] 整理為 1 個提示詞模板，存入 $DATA_REPO/data/prompts/...；明確定義輸入變數與輸出結構。`
-
-4. `TEST_FIXTURE`：
-   - **適用情境**：邊界漏洞、並發競爭案例、例外注入或特定輸入驗證。
-   - **格式範例**：`[TEST_FIXTURE] 本週花 15 分鐘，針對 [X 異常行為邊界] 撰寫 1 組 pytest 邊界測試案例存入 tests/...，作為迴歸防護。`
-
-5. `TAKEAWAY_ONLY`：
-   - **適用情境**：高信號產業新聞、宏觀趨勢、政策法規調查或純理論性知識，**無需建立任何程式碼、提示詞或待辦項目**。
-   - **格式範例**：`[TAKEAWAY_ONLY] 本期核心觀點為 [X 核心總結]，已完整沉澱於內容報告與每日知識提煉中，無須建立額外待辦。`
-   - **分流機制**：標記為 `TAKEAWAY_ONLY` 之建議**直接捨棄**：不寫入 `$DATA_REPO/data/suggestions_pending.md`，也不寫入 `$DATA_REPO/data/suggestions_filtered.md`，不交給 `rubric-grader`。核心觀點已沉澱於內容報告與每日知識提煉，無須額外記錄。
-   - **與報告 `⚡ 下一步` 解耦**：`TAKEAWAY_ONLY` 僅控制「不進入待審待辦佇列」，**不等同於**報告頂部的 `⚡ 下一步` 必須寫成「純觀念吸收，無需待辦」。針對 `★★★★☆–★★★★★` 報告，即使建議佇列為 `TAKEAWAY_ONLY`，報告頂部仍須依 `summarise.md` 產出讀者微行動（主動回憶／筆記沉澱、When-Then 情境觸發，或併入既有提案）。
-
-### Archetype Priority（單一來源項目的原型優先序）
-
-每個來源項目（單篇文章／影片／貼文）**只能產出一條建議**。若內容同時符合多個原型，必須依下列優先序**只選最高者**；較低優先序的候選建議直接捨棄，不寫入任何檔案：
-
-| 優先序 | 原型 |
-|---|---|
-| 1（最高，同級擇最適者） | `JIRA_BACKLOG`、`PROMPT_TEMPLATE`、`TEST_FIXTURE` |
-| 2 | `ADR_DOC` |
-| 3（最低） | `TAKEAWAY_ONLY` |
-
-- `ADR_DOC` 僅在該項目**不符合**任何優先序 1 原型時才允許，且必須點名「本專案（<data-repo>）中一個待決定的設計抉擇與其備選方案」。僅描述第三方系統內部架構、產業案例、使用者不營運的基礎設施 → 改用 `TAKEAWAY_ONLY`。
-- `TAKEAWAY_ONLY` 僅在該項目不符合優先序 1 與 2 時使用。
-- 此規則不改變各原型的適用條件（例如 `PROMPT_TEMPLATE` 仍禁止 Forced Prompt Wrapping）。
+> ⚠️ 進行個人關聯分析與建議篩選前，必須：
+> 1. 若 `$DATA_REPO/data/system_context.md` 存在，先讀取既有系統、已實作能力、已知痛點與非目標（檢查 `Last Updated`：若檔案缺失或超過 90 天未更新，於報告 `🧭 對我的意義` 與 `⚖️ 證據邊界` 明確揭露脈絡時效限制，禁止虛構未經證實的系統問題）。
+> 2. 讀取 `$DATA_REPO/data/goals.md` 取得長期目標，並明確區分「主題方向關聯」與「已驗證的實務關聯」。
+> 3. 若 `$DATA_REPO/data/user_preferences.md` 與 `$DATA_REPO/data/rubric_blocklist.md` 存在，用其校準行動偏好並排除已拒絕或已實作的項目。
 
 ---
 
-## Fields required for the backlog
+## Two-Axis Staging Contract: Adoption Verdict × Action Archetype
 
-Use these definitions to determine the values for the suggestion:
+### Axis 1: Adoption Verdict (Queue Eligibility Gate)
 
-- **分類**（擇一）：技術 | 商業 | 心態 | 靈感 | 其他
+Only **`ADOPT_NOW`** and **`EXPERIMENT`** opportunities are eligible to be staged as suggestion JSON files:
 
-- **建議下一步**（非常具體）：`[ARCHETYPE] [動作 + 對象 + 範圍]`
-  > ⚠️ 禁止抽象描述（例如：研究看看、了解一下）
-  > ⚠️ 嚴禁 Forced Prompt Wrapping（強制包裝為提示詞）
+| Adoption Verdict | Staged to Pending Queue? | Behavior |
+|---|---|---|
+| `ADOPT_NOW` | **Yes** | Verified need + identifiable target system + prerequisites satisfied → stage 1 JSON for `rubric-grader`. |
+| `EXPERIMENT` | **Yes** | Promising opportunity with uncertainty → stage 1 JSON for `rubric-grader`; **`validation_method` MUST include a binary Go / No-Go criterion**. |
+| `SAVE_FOR_LATER` | **No (Discard from queue)** | Keep inside the report's `⚡ Adoption Intelligence` & `📚 知識庫收藏建議`; do **not** stage JSON or write to `suggestions_pending.md` / `suggestions_filtered.md`. |
+| `AWARENESS_ONLY` | **No (Discard from queue)** | Keep concise explanation in the report; do **not** stage JSON. |
+| `SKIP` | **No (Discard from queue)** | Keep skip note in the report; do **not** stage JSON. |
+
+> **Discard Rule**: For `SAVE_FOR_LATER`, `AWARENESS_ONLY`, or `SKIP` (which supersede legacy `TAKEAWAY_ONLY`), **Discard. Do not stage a suggestion JSON**, do not call `rubric-grader`, and write nothing to `$DATA_REPO/data/suggestions_pending.md` or `$DATA_REPO/data/suggestions_filtered.md`.
+
+### Axis 2: 4 Actionable Archetypes (Execution Target for `ADOPT_NOW` / `EXPERIMENT`)
+
+Every staged `ADOPT_NOW` or `EXPERIMENT` suggestion must declare exactly one execution archetype at the start of `suggestion` (`[ARCHETYPE] ...`) and in the `archetype` JSON field:
+
+1. `JIRA_BACKLOG`:
+   - **Use when**: Concrete engineering improvements, workflow upgrades, architecture changes, or tracked experiments targeting a configured Jira project (see `$DATA_REPO/data/integrations.md` for project key & parent Domain Epics).
+   - **Lifecycle**: Appears in `$DATA_REPO/data/suggestions_pending.md` as a proposal; upon user acceptance in `review-suggestions`, the agent invokes Atlassian MCP (`createJiraIssue`).
+2. `ADR_DOC`:
+   - **Use when**: A named pending design decision in an active repository with clear options and trade-offs (saved under `$DATA_REPO/docs/decisions/` or the target skill's `README.md` ADR section).
+   - **Restriction**: Lower-priority fallback — allowed only when no Priority-1 archetype fits AND a real pending local decision is named. Third-party case studies or infrastructure the user does not operate belong in `SAVE_FOR_LATER` / `AWARENESS_ONLY`.
+3. `PROMPT_TEMPLATE`:
+   - **Use when**: Strictly limited to reusable interactive tools (interview evaluators, negotiation coaches, LLM-as-a-Judge rubrics, style-review prompts) saved under `$DATA_REPO/data/prompts/`.
+   - **Hard Prohibition (Forced Prompt Wrapping)**: Never wrap macro news, policy, industry commentary, or abstract architecture essays into a `$DATA_REPO/data/prompts/` template (triggers hard-veto in `rubric-grader`).
+4. `TEST_FIXTURE`:
+   - **Use when**: Concrete edge cases, concurrency races, failure regressions, or format boundary tests added to an existing `tests/` suite or skill `evals/evals.json`.
+
+### Archetype Priority (One Staged Suggestion Per Source Item)
+
+Each source item may stage **at most one** suggestion JSON. When multiple `ADOPT_NOW` / `EXPERIMENT` candidates qualify, select the highest-priority archetype and discard lower-priority candidates:
+
+| Priority | Action Archetype |
+|---|---|
+| 1 (Highest — pick best fit) | `JIRA_BACKLOG`, `PROMPT_TEMPLATE`, `TEST_FIXTURE` |
+| 2 (Fallback — requires named pending local decision) | `ADR_DOC` |
+| Not staged (Report-only verdicts) | `SAVE_FOR_LATER`, `AWARENESS_ONLY`, `SKIP` |
+
+---
+
+## Fields Required for Staged Suggestion JSON
+
+When staging an `ADOPT_NOW` or `EXPERIMENT` item to `SuggestionOutputPath`, emit valid JSON containing:
+
+- `date`: `YYYY-MM-DD`
+- `source_type`: `Newsletter` | `Threads` | `Website` | `YouTube`
+- `title`: Original source title
+- `source_url`: Valid `http://`, `https://`, or `mailto:` URL
+- `category`（分類，擇一）: `技術` | `商業` | `職涯` | `心態` | `靈感` | `其他`
+- `decision`: `ADOPT_NOW` | `EXPERIMENT`
+- `archetype`: `JIRA_BACKLOG` | `ADR_DOC` | `PROMPT_TEMPLATE` | `TEST_FIXTURE`
+- `target_system`: Concrete repository, skill, or workflow (verified against `system_context.md`)
+- `problem_solved`: Concrete problem or improvement opportunity addressed
+- `suggestion`: `[ARCHETYPE] [Concrete change: what to add/modify/remove/test + bounded scope]`
+  > ⚠️ Ban vague verbs (`研究看看`, `了解一下`, `look into`) and ban passive learning/note-taking drills (`口述`, `存入筆記`, `整理重點`).
+  > ⚠️ Strictly forbid Forced Prompt Wrapping.
+- `prerequisites`: Required resources, dependencies, or risks
+- `validation_method`: How to verify improvement; **for `EXPERIMENT`, MUST include an explicit binary Go / No-Go criterion**
+- `report_path`: Relative path to the generated `.md` report (ending in `.md`)
 
 ---
 
 ## Rubric Grading Delegation
 
-After generating the properties above:
-Use the `rubric-grader` skill (Grade mode) to score and filter the suggestion.
-- If `TAKEAWAY_ONLY`: Discard. Do not stage a suggestion JSON, do not call `rubric-grader`, and write nothing to `$DATA_REPO/data/suggestions_pending.md` or `$DATA_REPO/data/suggestions_filtered.md`.
-- If actionable archetype (`JIRA_BACKLOG`, `ADR_DOC`, `PROMPT_TEMPLATE`, `TEST_FIXTURE`):
-  - If pass ($\ge 4/6$ without veto), appends to `$DATA_REPO/data/suggestions_pending.md`.
-  - If fail ($< 4/6$ or vetoed), appends to `$DATA_REPO/data/suggestions_filtered.md`.
-Do not write directly to the pending file yourself.
+After generating the report and staging any eligible `ADOPT_NOW` / `EXPERIMENT` JSON:
+- If the report has no `ADOPT_NOW` / `EXPERIMENT` opportunity (`SAVE_FOR_LATER`, `AWARENESS_ONLY`, or `SKIP`): **Discard. Do not stage a suggestion JSON**, do not call `rubric-grader`, and write nothing to `$DATA_REPO/data/suggestions_pending.md` or `$DATA_REPO/data/suggestions_filtered.md`.
+- If an eligible `ADOPT_NOW` / `EXPERIMENT` JSON is staged: `rubric-grader` (Grade mode) scores all 5 dimensions (`A`, `P`, `G`, `S`, `N` — total `/10`) and checks hard vetoes:
+  - **Pass** ($\ge 7/10$, no hard veto, and $A \ge 1, S \ge 1$): appends to `$DATA_REPO/data/suggestions_pending.md`.
+  - **Fail** ($< 7/10$, hard veto, or $A=0$ / $S=0$): appends to `$DATA_REPO/data/suggestions_filtered.md`.
+- Do not write directly to `suggestions_pending.md` inside ingestion workers.
