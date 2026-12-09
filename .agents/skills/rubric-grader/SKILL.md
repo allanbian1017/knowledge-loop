@@ -1,35 +1,42 @@
 ---
 name: rubric-grader
-description: "Score AI-generated suggestions against a 3-dimension rubric, check hard-vetos, and route to pending or filtered backlog. Run backtest accuracy analyses, and interactively maintain the blocklist and calibration metrics."
+description: "Score AI-generated adoption suggestions against a 5-dimension rubric (A/P/G/S/N), check hard-vetos, and route to pending or filtered backlog. Run backtest accuracy analyses, and interactively maintain the blocklist and calibration metrics."
 ---
 
 # rubric-grader
 
-Owns all suggestion quality gates and preference alignment checks.
+Owns all suggestion quality gates, hard-veto checks, and preference calibration for staged `ADOPT_NOW` / `EXPERIMENT` proposals.
 
 ## Mode 1: Grade (Self-Grading Pipeline)
 
-When grading a suggestion generated during ingestion:
+When grading a staged suggestion JSON (`$DATA_REPO/data/suggestions_pending/suggestion_*.json`):
 
-1.  **Read References**:
-    *   Read [references/rubric.md](references/rubric.md)
-    *   Read `$DATA_REPO/data/rubric_blocklist.md`
+1. **Read References**:
+   - Read [references/rubric.md](references/rubric.md)
+   - Read `$DATA_REPO/data/rubric_blocklist.md`
+   - Read `$DATA_REPO/data/system_context.md` (when present) and `$DATA_REPO/data/user_preferences.md`
 
-2.  **Hard-Veto Check**:
-    *   Compare the suggestion title and content against patterns in the `## Topic Blocks` section of `$DATA_REPO/data/rubric_blocklist.md`.
-    *   If matched → **VETO**. Append entry to `$DATA_REPO/data/suggestions_filtered.md` with reason `Hard-veto: {Topic}`. Exit.
+2. **Eligibility & Hard-Veto Check**:
+   - **Verdict Gate**: Reject if `decision` is not `ADOPT_NOW` or `EXPERIMENT`, or if `EXPERIMENT` lacks a concrete binary Go / No-Go criterion in `validation_method`.
+   - **Topic & Pattern Hard-Veto**: Compare title, `suggestion`, and `archetype` against `$DATA_REPO/data/rubric_blocklist.md` (`## Topic Blocks`), including **Forced Prompt Wrapping** and **Passive Learning / Note-Taking Drills Disguised as Adoption** (oral recall, note summarization, reading reminders).
+   - If matched → **VETO**. Append entry to `$DATA_REPO/data/suggestions_filtered.md` with reason `Hard-veto: {Rule}`. Exit.
 
-3.  **Ambiguity Check**:
-    *   Check if `建議下一步` contains any phrase listed in the `## Ambiguity Blocklist` of `$DATA_REPO/data/rubric_blocklist.md`.
-    *   If matched → **VETO**. Append entry to `$DATA_REPO/data/suggestions_filtered.md` with reason `Ambiguity blocklist: {Phrase}`. Exit.
+3. **Ambiguity Check**:
+   - Check if `suggestion` contains any phrase in `## Ambiguity Blocklist` of `$DATA_REPO/data/rubric_blocklist.md`.
+   - If matched → **VETO**. Append entry to `$DATA_REPO/data/suggestions_filtered.md` with reason `Ambiguity blocklist: {Phrase}`. Exit.
 
-4.  **Rubric Scoring**:
-    *   Score the suggestion on the 3 active dimensions (Actionability, Preference Alignment, Goal Relevance) defined in [references/rubric.md](references/rubric.md) (0, 1, or 2).
-    *   Calculate composite score $total = A + P + G$.
+4. **5-Dimension Rubric Scoring (`0–10`)**:
+   - Score all 5 active dimensions defined in [references/rubric.md](references/rubric.md) (each `0`, `1`, or `2`):
+     - `A`: Actionability
+     - `P`: Preference Alignment & Archetype-Content Fit
+     - `G`: Goal Relevance
+     - `S`: Adoption Grounding (real target system, non-fabricated need, verifiable validation/Go-No-Go)
+     - `N`: Novelty & Non-Redundancy (not already implemented in `system_context.md` and not duplicating rejected patterns)
+   - Calculate composite score $total = A + P + G + S + N$.
 
-5.  **Pass/Fail Routing**:
-    *   **Pass ($\ge 4$)**: Form entry replacing legacy fields with `🏷️ {分類} | 📊 {total}/6 (A:{a} P:{p} G:{g})` and append to `$DATA_REPO/data/suggestions_pending.md`.
-    *   **Fail ($< 4$)**: Form entry replacing legacy fields with `🏷️ {分類} | 📊 {total}/6 (A:{a} P:{p} G:{g})` and append to `$DATA_REPO/data/suggestions_filtered.md` with reason `Below threshold ({total} < 4)`.
+5. **Pass/Fail Routing**:
+   - **Pass**: $total \ge 7$ AND $A \ge 1$ AND $S \ge 1$ AND no hard veto → format with `🏷️ {category} | 🎯 {decision} | 🧩 {archetype} | 📊 {total}/10 (A:{a} P:{p} G:{g} S:{s} N:{n})` plus `📍 應用位置`, `📋 建議`, `🧪 驗證／Go-No-Go`, `📄 [報告]` and append to `$DATA_REPO/data/suggestions_pending.md`.
+   - **Fail**: $total < 7$, or $A = 0$, or $S = 0$, or vetoed → append to `$DATA_REPO/data/suggestions_filtered.md` with explicit failure reason.
 
 ---
 
@@ -37,31 +44,11 @@ When grading a suggestion generated during ingestion:
 
 When requested to "backtest the rubric":
 
-1.  **Read History**:
-    *   Read `$DATA_REPO/data/suggestions_reviewed.md`.
-
-2.  **Sample Data**:
-    *   Extract reviewed entries. Stratified sample up to $N$ (default 20) accepted entries (`Feedback: ✅ Accept`) and $N$ (default 20) rejected entries (`Feedback: ❌ Reject`).
-
-3.  **Evaluate Sample**:
-    *   Use the rubric grading criteria (from Mode 1) to evaluate each sample entry's text (original suggestion content). Score A, P, G, and check hard-vetos.
-    *   Classify rubric decision:
-        *   **Rubric Pass**: Score $\ge 4$ and no veto.
-        *   **Rubric Fail**: Score $< 4$ or vetoed.
-
-4.  **Compute Metrics**:
-    *   Calculate:
-        *   **True Positive (TP)**: Actual Accept $\cap$ Rubric Pass
-        *   **False Positive (FP)**: Actual Reject $\cap$ Rubric Pass
-        *   **True Negative (TN)**: Actual Reject $\cap$ Rubric Fail
-        *   **False Negative (FN)**: Actual Accept $\cap$ Rubric Fail
-        *   **Accuracy** = $(TP + TN) / (TP + TN + FP + FN)$
-        *   **Precision** = $TP / (TP + FP)$
-        *   **Recall** = $TP / (TP + FN)$
-
-5.  **Generate Report**:
-    *   Write the report to `.tmp/rubric_backtest_report.md`.
-    *   Output the metrics, sample details, and recommendations in the chat.
+1. **Read History**: Read `$DATA_REPO/data/suggestions_reviewed.md`.
+2. **Sample Data**: Stratified sample up to $N$ (default 20) accepted entries (`Feedback: ✅ Accept`) and $N$ (default 20) rejected entries (`Feedback: ❌ Reject`).
+3. **Evaluate Sample**: Score each sample under Mode 1 (`A`, `P`, `G`, `S`, `N` + hard-vetos; Pass = $total \ge 7 \land A \ge 1 \land S \ge 1 \land \text{no veto}$).
+4. **Compute Metrics**: True Positive (TP), False Positive (FP), True Negative (TN), False Negative (FN), Accuracy, Precision, Recall.
+5. **Generate Report**: Write report to `.tmp/rubric_backtest_report.md` and output summary metrics and calibration recommendations.
 
 ---
 
@@ -69,25 +56,12 @@ When requested to "backtest the rubric":
 
 When invoked by `review-suggestions` at the end of Step 6:
 
-1.  **Interactive Blocklist Proposal**:
-    *   Scan `$DATA_REPO/data/suggestions_reviewed.md` for suggestions with `Feedback: ❌ Reject`.
-    *   Identify repeating keywords, phrases, or topics in the comments/suggestions (appearing $\ge 3$ times).
-    *   If a repeating topic is found that is **not** currently in `$DATA_REPO/data/rubric_blocklist.md`:
-        *   **Stop and prompt the user in the chat**:
-            ```
-            💡 **Blocklist Suggestion**: Detected 3+ rejections regarding the topic: "[Topic Name]".
-            - Examples of rejected comments:
-              - "..."
-              - "..."
-            Would you like to add "[Topic Name]" to the hard-veto blocklist?
-            ```
-        *   Do **NOT** write to `$DATA_REPO/data/rubric_blocklist.md` automatically. Only write to it when the user replies affirmatively in the chat.
+1. **Interactive Blocklist Proposal**:
+   - Scan `$DATA_REPO/data/suggestions_reviewed.md` for `Feedback: ❌ Reject` entries.
+   - Identify repeating keywords, phrases, or topics appearing $\ge 3$ times not yet in `$DATA_REPO/data/rubric_blocklist.md`.
+   - Prompt the user in chat before adding any new entry; never mutate `$DATA_REPO/data/rubric_blocklist.md` without confirmation.
 
-2.  **Rubric Score Calibration**:
-    *   Count all entries in `$DATA_REPO/data/suggestions_reviewed.md` that contain a `📊 {total}/6` rubric score.
-    *   If total count is $\ge 30$:
-        *   Calculate the accept rate for each score bucket (4, 5, 6).
-        *   Recommend adjusting the threshold if necessary (e.g. if bucket 4 acceptance is $< 60\%$, suggest raising threshold to 5).
-        *   Output calibration report to the chat.
-    *   If total count is $< 30$:
-        *   Output: `📊 Rubric calibration: {N}/30 — collecting more data.`
+2. **Rubric Score Calibration**:
+   - Count entries in `$DATA_REPO/data/suggestions_reviewed.md` carrying a `📊 {total}/10` score (reporting legacy `/6` counts separately if fewer than 30 `/10` entries exist).
+   - Once $\ge 30$ `/10` entries are reviewed, compute acceptance rates per score bucket (`7`, `8`, `9`, `10`) and recommend threshold tuning if low buckets show `< 60%` acceptance.
+   - If $< 30$, output `📊 Rubric calibration (v2 /10): {N}/30 — collecting more data.`

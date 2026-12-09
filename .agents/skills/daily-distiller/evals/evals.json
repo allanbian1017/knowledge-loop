@@ -1,17 +1,29 @@
 {
   "skill_name": "daily-distiller",
+  "version": "3.0.0",
+  "grading_mode": "llm_as_a_judge",
+  "description": "Given-When-Then behavior evals for daily-distiller v3.0 comprehension-first cross-source synthesis.",
   "evals": [
     {
-      "id": 1,
-      "name": "basic-distillation",
-      "prompt": "Summarize today's reports into a new distillation document.",
-      "expected_output": "A file in $DATA_REPO/reports/distillations/ following the distillation_v1.md template, synthesizing insights from existing reports."
+      "id": "dd-v3-01-cross-source-technical-synthesis",
+      "given": "Four v6.0 daily reports from the same date: two 4–5/5 technical sources sharing themes on deterministic agent validation and skill hygiene (one containing an `ADOPT_NOW` and one `EXPERIMENT` opportunity), one 3/5 industry news brief, and one 1/5 skip card.",
+      "when": "Running daily-distiller v3.0 to synthesize Knowledge_Distillation_YYYY_MM_DD.md.",
+      "then": [
+        "Opens with a 2–4 sentence `## 🎯 今日脈絡總覽` synthesizing cross-source themes in natural Taiwan Traditional Chinese without slogan compression.",
+        "Populates `## ⚡ 今日高優先採用機會` strictly from the verified `ADOPT_NOW` / `EXPERIMENT` proposals (preserving target system and Go/No-Go criteria) without inventing extra weekly tasks.",
+        "Groups insights into 2–3 cross-source conceptual pillars under `## 💡 今日核心重點` (never 1:1 per report) and excludes the 1/5 skip card from thematic pillars.",
+        "Keeps `## 🔍 主題深入解構` non-redundant with `💡 今日核心重點` and discloses audio-only/visual limitations under `## ⚖️ 證據邊界與來源清單`."
+      ]
     },
     {
-      "id": 2,
-      "name": "empty-day",
-      "prompt": "Run daily distillation for a day with no reports.",
-      "expected_output": "A message informing the user that no reports were found for today."
+      "id": "dd-v3-02-pure-awareness-day-no-manufactured-action",
+      "given": "Three 3/5 news and industry update reports from the same date, all marked `AWARENESS_ONLY` with zero `ADOPT_NOW` or `EXPERIMENT` opportunities.",
+      "when": "Running daily-distiller v3.0.",
+      "then": [
+        "Does NOT invent a filler `⚡ 本週唯一行動`, oral-recall drill, or forced problem-solution narrative.",
+        "Either omits `## ⚡ 今日高優先採用機會` or states concisely in 1 sentence that today's batch is awareness/reference only.",
+        "Omits `## 📊 跨來源主題速覽` if no genuine multi-pillar comparison exists (never emits an empty section)."
+      ]
     }
   ]
 }

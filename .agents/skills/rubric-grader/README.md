@@ -98,6 +98,8 @@ Invoked automatically at the end of suggestion reviews:
 | v1.1.0 | 2026-09-30 | Added Archetype-Content Fit scoring to rubric.md and Forced Prompt Wrapping hard-veto to blocklist (ADR-0001). |
 | v1.2.0 | 2026-11-26 | `ADR_DOC` is a lower-priority fallback in Archetype-Content Fit: Preference Alignment 2 only with a named in-repo decision; capped at 1 otherwise, 0 if the content fits JIRA/PROMPT/TEST (ADR-0002). |
 
+| v2.0.0 | 2026-12-09 | Recalibrated rubric to 5 active dimensions (`A`, `P`, `G`, `S` Adoption Grounding, `N` Novelty & Non-Redundancy — pass threshold `≥ 7/10` with `A ≥ 1, S ≥ 1`), added hard vetoes for passive learning/note drills and `EXPERIMENT` items lacking binary Go/No-Go criteria, and grounded checks against `$DATA_REPO/data/system_context.md` (ADR-0003). |
+
 ---
 
 ## Architecture Decisions
@@ -124,6 +126,16 @@ Invoked automatically at the end of suggestion reviews:
 **Decision**: Remove `ADR_DOC` from the automatic P=2 mapping. P=2 requires a named pending design decision in this repo; otherwise P≤1; an ADR on content that fits a higher-priority archetype is a priority violation (P=0).
 
 **Consequences**: Aligns grading with the generator-side priority (content-summary ADR-0012). Borderline ADRs can still pass at 4–5/6, so the generator rule is the primary control.
+
+### ADR-0003: 5-Dimension Rubric Recalibration (`A/P/G/S/N`) to Fix `6/6` Score Inflation (v2.0)
+
+**Status**: Accepted · **Date**: 2026-12-09
+
+**Context**: Auditing 554 passed suggestions in `$DATA_REPO/data/suggestions_reviewed.md` ([RCA 2026-12-09 V1](../../../docs/rca/daily_workflow_rca_2026-12-09_V1.md)) showed **97.1% (538/554)** scoring `6/6` on the 3-dimension rubric, yet **32.0% (172/538)** of `6/6` items were still rejected by the user due to re-suggesting already-built capabilities, ungrounded target systems, or passive study drills.
+
+**Decision**: Activate two previously dormant dimensions — **Adoption Grounding (`S`, 0–2)** and **Novelty & Non-Redundancy (`N`, 0–2)** — raising the composite scale to `/10` (pass threshold `≥ 7/10` with `A ≥ 1` and `S ≥ 1`), add a hard veto on passive learning/note-taking drills disguised as adoption, and require binary Go/No-Go criteria in `validation_method` for `EXPERIMENT` items. Check proposals against `$DATA_REPO/data/system_context.md` to block redundant re-suggestions.
+
+**Consequences**: Breaks `6/6` score saturation, aligns grading strictly with `content-summary` v6.0's 2-axis Adoption Verdict × Action Archetype contract, and keeps `suggestions_pending.md` high-signal.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

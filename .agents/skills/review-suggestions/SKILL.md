@@ -34,7 +34,7 @@ Parse each suggestion entry (each starts with `### `) and split by date:
 
 Create an artifact with `RequestFeedback: true`. Number each suggestion sequentially for easy reference.
 
-Support both legacy and new rubric metadata formats dynamically.
+Support v6.0 (`/10` 5-dimension rubric with `採用決策`, `archetype`, `應用位置`, and `驗證／Go-No-Go`) as well as legacy `/6` and `💎 | ⚡ | 🎯` formats dynamically.
 
 Use this format:
 
@@ -46,6 +46,7 @@ Use this format:
 > 回覆方式：
 > - "Accept 1, 3. Reject 2."
 > - "#1 accept — 我週末來試. #2 reject — 太抽象"
+> - 若某項先前已實作完成，可附註 `implemented` 一併記錄到 `$DATA_REPO/data/system_context.md`
 > - 也可以加上整體偏好，例如："I prefer hands-on tasks under 30 minutes"
 > - 不提到的建議會保持待審狀態
 
@@ -54,8 +55,10 @@ Use this format:
 ## 📅 今日建議
 
 ### #1 — [Title](source_url)
-- 📂 Newsletter | 🏷️ 技術 | 📊 5/6 (A:2 P:1 G:2)
-- 📋 **建議**：在本地使用 pgvector 實作混合查詢流程
+- 📂 YouTube | 🏷️ 技術 | 🎯 EXPERIMENT | 🧩 TEST_FIXTURE | 📊 9/10 (A:2 P:2 G:2 S:2 N:1)
+- 📍 **應用位置**：`knowledge-loop` (`daily-workflow` Step 4)
+- 📋 **建議**：[TEST_FIXTURE] 新增結構化報告驗證腳本與空表格邊界測試
+- 🧪 **驗證／Go-No-Go**：對 16 篇樣本執行；合法 v6 報告 0 誤報且空表格 100% 攔截 → Go，否則 No-Go
 - 📄 [完整報告](file:///path/to/report.md)
 
 ---
@@ -63,8 +66,8 @@ Use this format:
 ## 📂 歷史待審
 
 ### #3 — [Title](source_url)
-- 📂 Threads | 🏷️ 技術 | 💎 Mid | ⚡ Mid | 🎯 Store
-- 📋 **建議**：將這個觀點加入 learnings/lessons.md
+- 📂 Newsletter | 🏷️ 技術 | 📊 5/6 (A:2 P:1 G:2)
+- 📋 **建議**：在本地使用 pgvector 實作混合查詢流程
 - 📄 [完整報告](file:///path/to/report.md)
 ```
 
@@ -185,9 +188,13 @@ Count total reviewed, accept count/rate, reject count/rate.
 - [direct user statement 2]
 ```
 
-### 6-6. Auto-Maintenance & Calibration
+### 6-6. System Context Closure & Auto-Maintenance
 
-After writing `$DATA_REPO/data/user_preferences.md`, invoke the `rubric-grader` skill in **Maintain mode** to perform blocklist verification and threshold score calibration.
+1. **Optional Implementation Logging (Distinguish Accepted vs. Implemented)**:
+   - Remember that `✅ Accept` records a backlog decision, **not** proof that a change was implemented.
+   - If the user explicitly notes that an item has been **implemented** (or confirms a prompt asking whether a previously accepted change is now live), append a 1-line dated entry under `## Confirmed Implemented Adoptions` in `$DATA_REPO/data/system_context.md` and update its `Last Updated` date so future workers do not re-suggest it.
+2. **Auto-Maintenance & Calibration**:
+   - After writing `$DATA_REPO/data/user_preferences.md`, invoke the `rubric-grader` skill in **Maintain mode** to perform blocklist verification and threshold score calibration.
 
 ---
 

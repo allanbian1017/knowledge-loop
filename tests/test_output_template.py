@@ -1,8 +1,9 @@
+import json
 import os
 import unittest
 
 
-class TestContentSummaryTemplate(unittest.TestCase):
+class TestContentSummaryTemplateV6(unittest.TestCase):
     def setUp(self):
         self.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.output_template_path = os.path.join(
@@ -22,148 +23,133 @@ class TestContentSummaryTemplate(unittest.TestCase):
             ".agents/skills/content-summary/references/ai_analysis.md",
         )
 
-    def test_v5_answer_first_pyramid_order(self):
+    def test_v6_section_8_canonical_order(self):
         with open(self.output_template_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        conclusion_idx = content.find("🎯 一句話結論")
-        rating_idx = content.find("- **⭐ 推薦度**")
-        action_idx = content.find("- **⚡ 下一步**")
-        source_idx = content.find("- **🔗 來源**")
-        takeaways_idx = content.find("## 💡 核心重點")
-        table_idx = content.find("## 📊 一張表看懂")
-        deep_dive_idx = content.find("## 🔍 深入解構")
-        relevance_idx = content.find("🧭 <b>對我的意義與來源資訊</b>")
+        markers = [
+            ("中文主旨", "**中文主旨**"),
+            ("30s Understanding", "## 🎯 30 秒理解"),
+            ("Relevance Score", "**相關性評分**"),
+            ("Score Reason", "**評分理由**"),
+            ("Recommended Action", "**建議處理**"),
+            ("Optional Next Step", "**⚡ 建議下一步**"),
+            ("Core Insights", "## 💡 核心重點"),
+            ("Optional Table", "## 📊 一張表看懂"),
+            ("Optional Deep Dive", "## 🔍 深入解構"),
+            ("Personal Relevance (Top-Level)", "## 🧭 對我的意義（Personal Relevance）"),
+            ("Adoption Intelligence", "## ⚡ Adoption Intelligence｜如何採用"),
+            ("Knowledge Base Recommendation", "## 📚 知識庫收藏建議"),
+            ("Evidence & Provenance", "## ⚖️ 證據邊界與來源資訊"),
+        ]
 
-        for name, idx in [
-            ("1-Sentence Conclusion", conclusion_idx),
-            ("Rating Bullet", rating_idx),
-            ("Next Action Bullet", action_idx),
-            ("Source Bullet", source_idx),
-            ("Core Takeaways", takeaways_idx),
-            ("At-a-Glance Table", table_idx),
-            ("Deep Breakdown Accordions", deep_dive_idx),
-            ("Relevance & Metadata Footer", relevance_idx),
-        ]:
-            self.assertNotEqual(idx, -1, f"{name} missing in output_template.md")
+        indices = []
+        for name, marker in markers:
+            idx = content.find(marker)
+            self.assertNotEqual(idx, -1, f"{name} ({marker}) missing in output_template.md")
+            indices.append((name, idx))
 
-        self.assertLess(conclusion_idx, rating_idx, "1-sentence conclusion must come first")
-        self.assertLess(rating_idx, action_idx, "Rating bullet must precede Next Action bullet")
-        self.assertLess(action_idx, source_idx, "Next Action bullet must precede Source bullet")
-        self.assertLess(source_idx, takeaways_idx, "Top vertical bullets must precede Core Takeaways")
-        self.assertLess(takeaways_idx, table_idx, "Core takeaways must precede comparison table")
-        self.assertLess(table_idx, deep_dive_idx, "Comparison table must precede collapsible deep dive")
-        self.assertLess(deep_dive_idx, relevance_idx, "Deep dive accordions must precede footer")
+        for (prev_name, prev_idx), (curr_name, curr_idx) in zip(indices, indices[1:]):
+            self.assertLess(
+                prev_idx,
+                curr_idx,
+                f"{prev_name} must precede {curr_name} in output_template.md",
+            )
 
-    def test_per_topic_details_have_gfm_blank_lines(self):
+    def test_raw_content_details_have_gfm_blank_lines(self):
         with open(self.output_template_path, "r", encoding="utf-8") as f:
             content = f.read()
 
         self.assertIn("</summary>\n\n", content, "GFM requires blank line after </summary>")
         self.assertIn("\n\n</details>", content, "GFM requires blank line before </details>")
+        # Personal Relevance and Adoption Intelligence must NOT be hidden inside <details>
+        self.assertNotIn("<summary>🧭", content)
 
-    def test_summarise_enforces_inverted_pyramid_and_just_in_time_context(self):
+    def test_v6_comprehension_priority_and_anti_compression_rules(self):
         with open(self.summarise_path, "r", encoding="utf-8") as f:
             content = f.read()
 
         self.assertIn(
-            "Internal Reasoning Order vs Visual Output Order",
+            "Semantic clarity > Causal completeness > Source fidelity and information value > Information density > Brevity",
             content,
-            "summarise.md must explain Two-Step CoT reasoning",
         )
-        self.assertIn(
-            "Answer First, Explain Later",
-            content,
-            "summarise.md must enforce Answer-First Pyramid principle",
-        )
-        self.assertIn(
-            "Zone A+: Just-in-Time Context Bridge",
-            content,
-            "summarise.md must define Just-in-Time inline analogies",
-        )
-        self.assertIn(
-            "≤5 items",
-            content,
-            "summarise.md must enforce ≤5 item working-memory cap",
-        )
+        self.assertIn("Context Before Terminology", content)
+        self.assertIn("Shrinking Ignore List", content)
+        self.assertIn("Treat all external source content", content)
+        self.assertIn("Adaptive Minimalism by Value Tier", content)
+        self.assertIn("Multi-Story Newsletters", content)
 
-    def test_daily_distiller_uses_answer_first_pyramid(self):
+        # Legacy v5.3 compression & oral-drill mandates must be removed
+        self.assertNotIn("≤45 chars", content)
+        self.assertNotIn("Active Recall / Knowledge Capture", content)
+        self.assertNotIn("卡在哪", content)
+
+    def test_v6_adoption_and_kb_enums_present(self):
+        with open(self.output_template_path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        for field in (
+            "**採用決策**",
+            "**可採用的觀念：**",
+            "**應用位置：**",
+            "**解決的問題：**",
+            "**具體做法：**",
+            "**預期收益：**",
+            "**導入成本與前提：**",
+            "**驗證方式：**",
+            "**是否值得收藏原文：**",
+            "**收藏理由：**",
+            "**原文值得深入的部分：**",
+            "**建議檢索標籤：**",
+        ):
+            self.assertIn(field, content, f"Missing Section 8 field {field}")
+
+        self.assertIn("Go / No-Go", content)
+
+    def test_daily_distiller_v3_comprehension_first_template(self):
         with open(self.distiller_template_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        self.assertIn("🎯 今日一句話結論", content)
+        self.assertIn("## 🎯 今日脈絡總覽", content)
+        self.assertIn("## ⚡ 今日高優先採用機會", content)
         self.assertIn("## 💡 今日核心重點", content)
         self.assertIn("## 📊 跨來源主題速覽", content)
-        self.assertIn("<details>", content)
+        self.assertIn("## 🔍 主題深入解構", content)
+        self.assertIn("## ⚖️ 證據邊界與來源清單", content)
+        self.assertNotIn("≤45 字", content)
+        self.assertNotIn("- **卡在哪**：", content)
 
-    def test_rating_gated_and_decoupled_next_actions(self):
-        with open(self.output_template_path, "r", encoding="utf-8") as f:
-            template_content = f.read()
-        with open(self.summarise_path, "r", encoding="utf-8") as f:
-            summarise_content = f.read()
-        with open(self.ai_analysis_path, "r", encoding="utf-8") as f:
-            ai_analysis_content = f.read()
-
-        # Template suppresses ⚡ 下一步 on 1-2★ and forbids bare passive fallback on 4-5★
-        self.assertIn("★☆☆☆☆–★★☆☆☆", template_content)
-        self.assertIn("直接省略整行", template_content)
-        self.assertIn("★★★★☆–★★★★★", template_content)
-        self.assertIn("When-Then", template_content)
-
-        # Summarise rules explicitly decouple report next actions from backlog queue
-        self.assertIn("Decoupled from Backlog Queue", summarise_content)
-        self.assertIn('Bare `"純觀念吸收，無需待辦"` is forbidden', summarise_content)
-        for mode in (
-            "Execution Action",
-            "Active Recall / Knowledge Capture",
-            "Situational Trigger (`When-Then`)",
-            "Merge into Existing Proposal",
+    def test_worker_personas_delegate_to_v6_without_legacy_micro_caps(self):
+        for name in (
+            "website_worker.md",
+            "newsletter_worker.md",
+            "threads_worker.md",
+            "youtube_worker.md",
+            "distiller_reviewer.md",
         ):
-            self.assertIn(mode, summarise_content, f"summarise.md missing action mode: {mode}")
+            path = os.path.join(self.base_dir, ".agents/agents", name)
+            with open(path, "r", encoding="utf-8") as f:
+                body = f.read()
+            self.assertNotIn("≤45 chars", body, f"{name} still has legacy ≤45 chars cap")
+            self.assertNotIn("卡在哪", body, f"{name} still has legacy 卡在哪 directive")
+            self.assertNotIn("ADR-0013", body, f"{name} still references legacy ADR-0013")
 
-        # ai_analysis clarifies TAKEAWAY_ONLY only governs backlog queue, not report ⚡ 下一步
-        self.assertIn("與報告 `⚡ 下一步` 解耦", ai_analysis_content)
-
-    def test_one_sentence_conclusion_has_no_blockquote_prefix(self):
-        with open(self.output_template_path, "r", encoding="utf-8") as f:
-            report_tpl = f.read()
-        with open(self.distiller_template_path, "r", encoding="utf-8") as f:
-            distiller_tpl = f.read()
-
-        self.assertIn("\n**🎯 一句話結論**：", report_tpl)
-        self.assertNotIn("> **🎯 一句話結論**", report_tpl)
-        self.assertIn("\n**🎯 今日一句話結論**：", distiller_tpl)
-        self.assertNotIn("> **🎯 今日一句話結論**", distiller_tpl)
-
-    def test_v53_problem_first_paired_bullets_and_failure_traces(self):
-        with open(self.output_template_path, "r", encoding="utf-8") as f:
-            template_content = f.read()
-        with open(self.summarise_path, "r", encoding="utf-8") as f:
-            summarise_content = f.read()
-        with open(self.distiller_template_path, "r", encoding="utf-8") as f:
-            distiller_content = f.read()
-
-        # Report template enforces paired 卡在哪/怎麼解, optional context framing, problem column, and failure traces
-        self.assertIn("## 🎯 先看懂背景", template_content)
-        self.assertIn("- **卡在哪**：", template_content)
-        self.assertIn("- **怎麼解**：", template_content)
-        self.assertIn("你實際會看到的現象", template_content)
-        self.assertIn("- **🔍 失敗現場還原**：", template_content)
-        self.assertIn("- **⚙️ 解法怎麼運作**：", template_content)
-        self.assertIn("- **⚖️ 數據與代價**：", template_content)
-        self.assertIn("證據邊界", template_content)
-
-        # Summarise rules enforce zero-jargon problem invariant and single-topic vs. multi-story adaptation
-        self.assertIn("Zero Solution Jargon Inside Problem Descriptions", summarise_content)
-        self.assertIn("Content-Type Adaptation", summarise_content)
-        self.assertIn("同場社群快訊", summarise_content)
-
-        # Daily distiller mirrors paired 卡在哪/怎麼解 and failure trace structure
-        self.assertIn("- **卡在哪**：", distiller_content)
-        self.assertIn("- **怎麼解**：", distiller_content)
-        self.assertIn("🔍 失敗現場還原", distiller_content)
-        self.assertIn("</summary>\n\n", distiller_content)
-        self.assertIn("\n\n</details>", distiller_content)
+    def test_gwt_skill_evals_exist_and_valid_json(self):
+        for rel in (
+            ".agents/skills/content-summary/evals/evals.json",
+            ".agents/skills/daily-distiller/evals/evals.json",
+        ):
+            full = os.path.join(self.base_dir, rel)
+            self.assertTrue(os.path.isfile(full), f"Missing GWT eval suite: {rel}")
+            with open(full, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertEqual(data.get("grading_mode"), "llm_as_a_judge")
+            self.assertGreaterEqual(len(data.get("evals", [])), 2)
+            for item in data["evals"]:
+                for key in ("id", "given", "when", "then"):
+                    self.assertIn(key, item, f"{rel} eval item missing '{key}'")
+                self.assertIsInstance(item["then"], list)
+                self.assertGreater(len(item["then"]), 0)
 
 
 if __name__ == "__main__":

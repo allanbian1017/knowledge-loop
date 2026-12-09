@@ -1,6 +1,6 @@
-# Daily Distiller — Output Template (Answer-First Pyramid)
+# Daily Distiller — Output Template (v3.0 — Comprehension-First Synthesis)
 
-Defines the output path, filename convention, and Answer-First Pyramid structure for Knowledge Distillation reports.
+Defines the output path, filename convention, and v3.0 Knowledge Distillation structure aligned with `content-summary` v6.0.
 
 ---
 
@@ -12,70 +12,59 @@ Defines the output path, filename convention, and Answer-First Pyramid structure
 
 ---
 
-## Cognitive-Load & Quality Rules
+## Comprehension & Quality Rules
 
-- **Answer First (3-Second Top Block)**: Line 1 after `# Title` MUST be a standalone `**🎯 今日一句話結論**` line (no `>` blockquote, so Markdown/Discord viewers do not gray it out) in plain everyday language (≤45 chars), followed immediately by a `- **⚡ 本週唯一行動**：` bullet with explicit minutes.
-- **Problem-First Core Skim (`💡 今日核心重點`)**: Keep to **3–4 numbered items** (`≤5` cap). Each item leads with an **observable problem headline**, followed immediately by `- **卡在哪**：` (**zero solution jargon**, stating what breaks in practice) paired with `- **怎麼解**：` (cross-source engineering direction).
-- **Problem-Anchored Cross-Source Table (`📊 跨來源主題速覽`)**: Keep to 2–4 rows (`≤25 chars/cell`), always placing the observable pain (`你實際會撞上的痛點`) before the core solution intuition.
-- **Per-Pillar Accordions (`<details>`)**: Group insights across multiple sources (never 1:1 per report). Put each Pillar in its own `<details>` block (`2–4 max`), containing **`🔍 失敗現場還原`** (jargon-free observable failure pattern), **`⚙️ 關鍵機制與證據`**, and **`⚖️ 系統串聯與代價`**, with blank lines after `</summary>` and before `</details>`.
+- **Priority Order**: `Semantic clarity > Causal completeness > Source fidelity and information value > Information density > Brevity`.
+- **Context Before Terminology**: Explain mechanisms in plain language before introducing technical terms; avoid slogan compression and obscuring shorthand metaphors (`鎖死終點`, `逐日燒減`, `精準盯死`, etc.).
+- **Source-Adaptive Synthesis**: Group genuine cross-source themes (2–4 Pillars max; never 1:1 per report); do not force news or policy items into a problem-solution mold.
+- **Honest Adoption Rollup**: Surface `## ⚡ 今日高優先採用機會` only when today's reports produced genuine `ADOPT_NOW` or `EXPERIMENT` proposals; otherwise omit or state concisely that today's batch is awareness/reference only.
+- **Non-Redundant Deep Dive**: `## 🔍 主題深入解構` must add new cross-source tensions, mechanisms, or architectural trade-offs rather than restating `## 💡 今日核心重點`. Omit `## 📊 跨來源主題速覽` if it adds no comparison value — never emit an empty section.
 
 ---
 
 ## Markdown Template
 
 ```markdown
-# Knowledge Distillation: [直白具體的主題標題] (YYYY-MM-DD)
+# Knowledge Distillation: [直白具體的今日主題標題] (YYYY-MM-DD)
 
-**🎯 今日一句話結論**：[≤45 字白話點破今日跨來源最核心的工程結論，零術語堆疊；禁止使用 `>` 引言區塊]
+## 🎯 今日脈絡總覽
 
-- **⚡ 本週唯一行動**：[1 個具體可動手的行動 + 明確分鐘數]
+[使用 2–4 句完整自然語意，交代今日多篇來源共同指向的核心變化、背景脈絡與為什麼值得注意。不壓縮成口號，不強行把無關主題硬湊成單一結論。]
+
+<!-- 選填區塊：僅在今日來源報告確實產出 ADOPT_NOW 或 EXPERIMENT 採用機會時保留；若今日皆為 SAVE_FOR_LATER / AWARENESS_ONLY / SKIP，可用 1 句誠實說明今日無須立即採取行動，切勿虛構「本週唯一行動」或口述／筆記作業。 -->
+## ⚡ 今日高優先採用機會
+
+- **[採用決策：ADOPT_NOW / EXPERIMENT]** [具體方向] → **應用位置**：[系統／流程] · **驗證／Go-No-Go**：[具體判斷標準]（來源：[報告標題]）
 
 ## 💡 今日核心重點
 
-1. **[可觀察到的跨來源卡關現象 1，零解法術語]**（[支柱主題]）
-   - **卡在哪**：[1–2 句白話說明實際會撞上什麼問題與損失，嚴禁提早塞入解法專有名詞]
-   - **怎麼解**：[1–2 句整合跨來源的工程解法與取捨]
+### [跨來源核心主題 1：使用完整且具體的句子]
 
-2. **[可觀察到的跨來源卡關現象 2，零解法術語]**（[支柱主題]）
-   - **卡在哪**：[1–2 句具體痛點，零解法術語]
-   - **怎麼解**：[1–2 句跨來源解法與取捨]
+[以自然段落交代跨來源共同指出的背景、核心觀念與機制（先白話解釋再提專有名詞），以及為什麼這組關聯值得注意，並標明各自對應的來源脈絡。]
 
-3. **[可觀察到的跨來源卡關現象 3，零解法術語]**（[支柱主題]）
-   - **卡在哪**：[1–2 句具體痛點，零解法術語]
-   - **怎麼解**：[1–2 句跨來源解法與取捨]
+### [跨來源核心主題 2：使用完整且具體的句子]
 
+[以自然段落說明第二組跨來源洞見與影響。]
+
+<!-- 選填區塊：僅在比較 2–4 個主題支柱的維度能明顯降低理解成本時保留；否則直接省略整個標題，禁止輸出空白區塊。 -->
 ## 📊 跨來源主題速覽
-| 主題支柱 | 你實際會撞上的痛點 | 核心解法直覺 | 對應來源 |
+
+| 主題支柱 | 共同面對的情境或變化 | 跨來源核心共識／解法方向 | 對應來源 |
 |---|---|---|---|
-| **1. [支柱名稱]** | [≤25 字具體痛點] | [≤25 字白話解法] | [簡短來源名] |
-| **2. [支柱名稱]** | [≤25 字具體痛點] | [≤25 字白話解法] | [簡短來源名] |
+| [支柱 1] | [具體情境或變化] | [具體觀點或做法] | [來源簡稱] |
+| [支柱 2] | [具體情境或變化] | [具體觀點或做法] | [來源簡稱] |
 
----
+<!-- 選填區塊：針對「今日核心重點」尚未展開的深層機制、來源間的分歧張力或落地取捨進行進階討論；禁止機械式重複上方每一點。 -->
+## 🔍 主題深入解構
 
-## 🔍 主題深入解構（點擊展開細節）
+### [進階問題、系統交互作用或來源間的觀點張力 1]
 
-<details>
-<summary><b>1. [支柱 1 白話名稱]</b> — [≤30 字一句話結論]</summary>
+[說明此節補充了哪一層新的系統理解、實作邊界或跨來源權衡。]
 
-- **🔍 失敗現場還原**：`1. [常見做法]` → `2. [實際卡住／爆掉的環節]` → `3. [真實代價]`（零解法專有名詞）
-- **⚙️ 關鍵機制與證據**：[1–3 條精簡重點整合跨報告機制與數據；首次出現之術語當場括號補 ≤10 字類比]
-- **⚖️ 系統串聯與代價**：[1–2 句說明此支柱如何與其他支柱協作，以及落地邊界]
+## ⚖️ 證據邊界與來源清單
 
-</details>
-
-<details>
-<summary><b>2. [支柱 2 白話名稱]</b> — [≤30 字一句話結論]</summary>
-
-- **🔍 失敗現場還原**：`1. [常見做法]` → `2. [實際卡住／爆掉的環節]` → `3. [真實代價]`
-- **⚙️ 關鍵機制與證據**：[1–3 條精簡重點整合跨報告機制與數據]
-- **⚖️ 系統串聯與代價**：[1–2 句說明此支柱如何與其他支柱協作與代價]
-
-</details>
-
-<details>
-<summary>📚 <b>今日合成來源清單</b>（Sources）</summary>
-
-- [Report Filename 1](../<SourceType>_YYYY_MM_DD/<filename>.md)
-
-</details>
+- **跨來源證據限制**：[標註今日來源中屬於語音轉錄缺圖表、未經獨立驗證之基準數據、或僅為新聞快訊的邊界。]
+- **今日合成來源**：
+  - [Report Title 1](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 建議處理：`[處理建議]`）
+  - [Report Title 2](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 建議處理：`[處理建議]`）
 ```

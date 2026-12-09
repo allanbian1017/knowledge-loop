@@ -69,13 +69,18 @@ Refer to [dispatch_spec.md](references/dispatch_spec.md) for prompt parameter te
 ### Step 4 — Collect Results & Merge Suggestions
 
 1. **Synchronization Barrier**:
-   Wait for all dispatched worker subagents to report completion (or failure). Proceed to grading and merging as soon as all worker subagents finish.
+   Wait for all dispatched worker subagents to report completion (or failure). Proceed to structural validation, grading, and merging as soon as all worker subagents finish.
 
+2. **Deterministic Report Structural Check (Fail-Soft)**:
+   Run the zero-token structural validator across today's newly generated report directories (fail-soft warning mode):
+   ```bash
+   python3 scripts/validate_report.py --warn-only "$DATA_REPO/reports/Newsletter_<TODAY_US>" "$DATA_REPO/reports/Threads_<TODAY_US>" "$DATA_REPO/reports/Website_<TODAY_US>" "$DATA_REPO/reports/YouTube_<TODAY_US>"
+   ```
+   Record any structural warnings for Step 8 (`Final Summary`) without blocking downstream distillation or delivery.
 
-
-2. **Grade & Merge Suggestions**:
-   Run subagent `rubric_grader` to score each file matching `$DATA_REPO/data/suggestions_pending/suggestion_*.json`:
-   - Approved suggestions score $\ge 4/6$ and append to `$DATA_REPO/data/suggestions_pending.md`.
+3. **Grade & Merge Suggestions**:
+   Run subagent `rubric_grader` to score each file matching `$DATA_REPO/data/suggestions_pending/suggestion_*.json` (staged exclusively for `ADOPT_NOW` / `EXPERIMENT` items):
+   - Approved suggestions score $\ge 7/10$ ($A \ge 1, S \ge 1$, zero hard vetoes) and append to `$DATA_REPO/data/suggestions_pending.md`.
    - Vetoed or low-scoring suggestions append to `$DATA_REPO/data/suggestions_filtered.md`.
    - Remove processed pending JSON files.
 

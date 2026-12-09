@@ -1,4 +1,4 @@
-"""Deterministic Markdown discovery, v5.0 parsing, sanitization, and Discord payload planning."""
+"""Deterministic Markdown discovery, v6.0 + v5.x dual-format parsing, sanitization, and Discord payload planning."""
 
 from __future__ import annotations
 
@@ -85,11 +85,22 @@ class SourceReport:
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
     deep_dives: list[tuple[str, str]] = field(default_factory=list)
+    is_v6: bool = False
+    zh_subject: str = ""
+    summary_30s: str = ""
+    background_context: str = ""
+    rating_reason: str = ""
+    recommended_action: str = ""
+    key_points_markdown: str = ""
+    personal_relevance: str = ""
+    adoption_intelligence: str = ""
+    kb_recommendation: str = ""
+    evidence_and_source: str = ""
 
 
 @dataclass(frozen=True)
 class DistillationReport:
-    """Parsed Knowledge Distillation report (v5.0 Answer-First or legacy)."""
+    """Parsed Knowledge Distillation report (v3.0, v2.x Answer-First, or legacy)."""
 
     path: Path
     rel_path: str
@@ -104,6 +115,11 @@ class DistillationReport:
     overview_table: tuple[list[str], list[list[str]]] | None = None
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
+    is_v6: bool = False
+    overview_prose: str = ""
+    key_points_markdown: str = ""
+    adoption_highlights: str = ""
+    evidence_notes: str = ""
 
 
 @dataclass(frozen=True)
@@ -481,25 +497,125 @@ def _is_excluded_source_accordion(summary_title: str) -> bool:
     )
 
 
+def _strip_raw_content_details(md_text: str) -> str:
+    """Remove collapsed Raw Content <details> blocks so verbatim transcripts never collide with section headings."""
+    def _repl(match: re.Match[str]) -> str:
+        summary = _strip_html_inline(match.group("summary"))
+        if _is_excluded_source_accordion(summary):
+            return ""
+        return match.group(0)
+
+    return _DETAILS_BLOCK_RE.sub(_repl, md_text)
+
+
+def _strip_html_comments(text: str) -> str:
+    return re.sub(r"<!--[\s\S]*?-->", "", text)
+
+
+def _extract_h3_subsections(lines: list[str]) -> list[tuple[str, str]]:
+    """Split section lines into (h3_title, body_markdown) pairs while preserving paragraphs and nested indentation."""
+    subsections: list[tuple[str, str]] = []
+    current_title = ""
+    current_body: list[str] = []
+
+    def _flush() -> None:
+        nonlocal current_title, current_body
+        body = sanitize_for_discord(
+            "\n".join(current_body),
+            convert_mermaid=True,
+            table_style="subtext",
+            suppress_link_previews=True,
+        )
+        if current_title or body:
+            subsections.append((current_title, body))
+        current_title = ""
+        current_body = []
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("### "):
+            if current_title or current_body:
+                _flush()
+            current_title = _replace_relative_links(stripped[4:].strip())
+        else:
+            current_body.append(line)
+    if current_title or current_body:
+        _flush()
+    return subsections
+
+
+def _format_table_caption(
+    table: tuple[list[str], list[list[str]]] | None,
+    subtext_lines: list[str],
+) -> str:
+    """Build a guaranteed non-empty text caption pairing with overview_table.png so headings never render blank."""
+    if table is not None:
+        headers, rows = table
+        header_preview = " / ".join(h for h in headers[:4] if h)
+        if header_preview:
+            return f"-# 📊 表格摘要：共 {len(rows)} 項比較（{header_preview}），詳見下方圖片。"
+        return f"-# 📊 表格摘要：共 {len(rows)} 項比較，詳見下方圖片。"
+    if subtext_lines:
+        return "\n".join(subtext_lines[:4])
+    return "-# 📊 詳見下方比較圖表。"
+
+
 def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
-    """Parse a v5.0 or legacy Knowledge Distillation Markdown file."""
+    """Parse a v3.0 (v6-aligned), v2.x Answer-First, or legacy Knowledge Distillation Markdown file."""
     raw = path.read_text(encoding="utf-8")
+    raw_clean = _strip_html_comments(_strip_raw_content_details(raw))
     rel_path = path.relative_to(repo_root).as_posix()
-    title = _extract_heading_title(raw, path.stem)
+    title = _extract_heading_title(raw_clean, path.stem)
     if title.lower().startswith("knowledge distillation:"):
         title = title.split(":", 1)[1].strip()
 
-    one_liner = _extract_tagged_line(raw, ("🎯 今日一句話結論", "🎯 一句話結論"))
-    weekly_action = _extract_tagged_line(raw, ("⚡ 本週唯一行動", "⚡ 下一步"))
+    overview_prose_lines = _extract_section_lines(raw_clean, ("🎯 今日脈絡總覽",))
+    overview_prose = sanitize_for_discord(
+        "\n".join(overview_prose_lines),
+        strip_mermaid=True,
+        suppress_link_previews=True,
+    )
+    adoption_highlight_lines = _extract_section_lines(raw_clean, ("⚡ 今日高優先採用機會",))
+    adoption_highlights = sanitize_for_discord(
+        "\n".join(adoption_highlight_lines),
+        strip_mermaid=True,
+        suppress_link_previews=True,
+    )
+    evidence_lines = _extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源清單",))
+    evidence_notes = sanitize_for_discord(
+        "\n".join(evidence_lines),
+        strip_mermaid=True,
+        suppress_link_previews=True,
+    )
 
-    key_point_lines = _extract_section_lines(raw, ("💡 今日核心重點", "💡 核心重點"))
+    is_v6 = bool(overview_prose or adoption_highlights)
+
+    one_liner = _extract_tagged_line(raw_clean, ("🎯 今日一句話結論", "🎯 一句話結論"))
+    if not one_liner and overview_prose:
+        first_para = overview_prose.split("\n\n", 1)[0].strip()
+        one_liner = truncate(first_para.replace("\n", " "), 240)
+
+    weekly_action = _extract_tagged_line(raw_clean, ("⚡ 本週唯一行動", "⚡ 下一步", "⚡ 建議下一步"))
+    if not weekly_action and adoption_highlights:
+        first_line = next((ln.strip() for ln in adoption_highlights.splitlines() if ln.strip()), "")
+        weekly_action = truncate(first_line.lstrip("#-* "), 220)
+
+    key_point_lines = _extract_section_lines(raw_clean, ("💡 今日核心重點", "💡 核心重點"))
     key_points: list[str] = []
     for line in key_point_lines:
         stripped = line.strip()
         if re.match(r"^(?:\d+\.|[-*])\s+", stripped):
-            key_points.append(_replace_relative_links(stripped))
+            key_points.append(_replace_relative_links(line.rstrip()))
+        elif stripped.startswith("### "):
+            key_points.append(f"- **{_replace_relative_links(stripped[4:].strip())}**")
+    key_points_markdown = sanitize_for_discord(
+        "\n".join(key_point_lines),
+        strip_mermaid=True,
+        table_style="subtext",
+        suppress_link_previews=True,
+    )
 
-    overview_lines = _extract_section_lines(raw, ("📊 跨來源主題速覽", "📊 一張表看懂"))
+    overview_lines = _extract_section_lines(raw_clean, ("📊 跨來源主題速覽", "📊 一張表看懂"))
     overview_table = extract_first_gfm_table(overview_lines)
     overview_sanitized = sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True)
     overview_bullets = [
@@ -513,31 +629,35 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
         for line in overview_subtext_sanitized.splitlines()
         if line.lstrip().startswith(("- ", "-# "))
     ]
-    mermaid_blocks = [m.group(0) for m in _MERMAID_BLOCK_RE.finditer(raw)]
+    mermaid_blocks = [m.group(0) for m in _MERMAID_BLOCK_RE.finditer(raw_clean)]
     mermaid_flows = [
         flow for blk in mermaid_blocks if (flow := convert_mermaid_to_discord(blk))
     ]
 
     pillars: list[tuple[str, str]] = []
-    for match in _DETAILS_BLOCK_RE.finditer(raw):
-        summary_title = _strip_html_inline(match.group("summary"))
-        if _is_excluded_distillation_accordion(summary_title):
-            continue
-        body = sanitize_for_discord(
-            match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
-        )
-        if summary_title or body:
-            pillars.append((summary_title, body))
+    if is_v6:
+        deep_lines = _extract_section_lines(raw_clean, ("🔍 主題深入解構", "🔍 深入解構"))
+        pillars = _extract_h3_subsections(deep_lines)
+    if not pillars:
+        for match in _DETAILS_BLOCK_RE.finditer(raw_clean):
+            summary_title = _strip_html_inline(match.group("summary"))
+            if _is_excluded_distillation_accordion(summary_title):
+                continue
+            body = sanitize_for_discord(
+                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+            )
+            if summary_title or body:
+                pillars.append((summary_title, body))
 
-    is_legacy = not one_liner and not key_points and not pillars
+    is_legacy = not is_v6 and not one_liner and not key_points and not pillars
     if is_legacy:
-        exec_lines = _extract_section_lines(raw, ("📝 Executive Summary", "Executive Summary"))
+        exec_lines = _extract_section_lines(raw_clean, ("📝 Executive Summary", "Executive Summary"))
         exec_text = sanitize_for_discord("\n".join(exec_lines), strip_mermaid=True)
         if exec_text:
             first_para = exec_text.split("\n\n", 1)[0].strip()
             one_liner = truncate(first_para.replace("\n", " "), 300)
 
-        sections = re.split(r"^##\s+", raw, flags=re.MULTILINE)
+        sections = re.split(r"^##\s+", raw_clean, flags=re.MULTILINE)
         for sec in sections[1:]:
             sec_lines = sec.splitlines()
             sec_title = sec_lines[0].strip()
@@ -572,48 +692,112 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
         overview_table=overview_table,
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
+        is_v6=is_v6,
+        overview_prose=overview_prose,
+        key_points_markdown=key_points_markdown,
+        adoption_highlights=adoption_highlights,
+        evidence_notes=evidence_notes,
     )
 
 
 def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceReport:
-    """Parse a v5.0 or legacy individual source report including key points, table, and deep dives."""
+    """Parse a v6.0, v5.x, or legacy individual source report with full section fidelity."""
     raw = path.read_text(encoding="utf-8")
+    raw_clean = _strip_html_comments(_strip_raw_content_details(raw))
     rel_path = path.relative_to(repo_root).as_posix()
-    title = _extract_heading_title(raw, path.stem)
-    one_liner = _extract_tagged_line(raw, ("🎯 一句話結論", "🎯 今日一句話結論"))
+    title = _extract_heading_title(raw_clean, path.stem)
+
+    zh_subject = _extract_tagged_line(raw_clean, ("中文主旨",))
+    summary_30s_raw_lines = _extract_section_lines(raw_clean, ("🎯 30 秒理解",))
+    is_v6 = bool(
+        summary_30s_raw_lines
+        or zh_subject
+        or "## ⚡ Adoption Intelligence" in raw_clean
+        or "## 📚 知識庫收藏建議" in raw_clean
+    )
+
+    # Separate prose paragraphs in `🎯 30 秒理解` from metadata lines
+    summary_prose_lines: list[str] = []
+    meta_markers = (
+        "**相關性評分**",
+        "**評分理由**",
+        "**建議處理**",
+        "**⚡ 建議下一步**",
+        "🔗",
+    )
+    for ln in summary_30s_raw_lines:
+        s = ln.strip()
+        if any(s.startswith(m) for m in meta_markers):
+            continue
+        summary_prose_lines.append(ln)
+    summary_30s = sanitize_for_discord(
+        "\n".join(summary_prose_lines),
+        strip_mermaid=True,
+        suppress_link_previews=True,
+    )
+
+    # Preserve legacy v5.3 `## 🎯 先看懂背景` (previously dropped)
+    bg_lines = _extract_section_lines(raw_clean, ("🎯 先看懂背景",))
+    background_context = sanitize_for_discord(
+        "\n".join(bg_lines),
+        strip_mermaid=True,
+        suppress_link_previews=True,
+    )
+
+    one_liner = _extract_tagged_line(raw_clean, ("🎯 一句話結論", "🎯 今日一句話結論"))
+    if not one_liner and zh_subject:
+        one_liner = zh_subject
+    if not one_liner and summary_30s:
+        one_liner = truncate(summary_30s.split("\n\n", 1)[0].replace("\n", " "), 220)
     if not one_liner:
-        for line in raw.splitlines():
+        for line in raw_clean.splitlines():
             s = line.strip()
             if s and not s.startswith("#") and not s.startswith("---") and not s.startswith("<"):
                 one_liner = truncate(_replace_relative_links(s.lstrip("> -*")), 220)
                 break
 
-    rating_raw = _extract_tagged_line(raw, ("⭐ 推薦度",))
-    rating_match = re.search(r"[★☆]+", rating_raw)
-    rating = rating_match.group(0) if rating_match else truncate(rating_raw, 24)
+    rating_raw = _extract_tagged_line(raw_clean, ("相關性評分", "⭐ 推薦度"))
+    star_match = re.search(r"[★☆]+", rating_raw)
+    ratio_match = re.search(r"\b([1-5])\s*/\s*5\b", rating_raw)
+    if star_match:
+        rating = star_match.group(0)
+    elif ratio_match:
+        rating = f"{ratio_match.group(1)} / 5"
+    else:
+        rating = truncate(rating_raw, 24)
 
-    next_step = _extract_tagged_line(raw, ("⚡ 下一步", "⚡ 本週唯一行動"))
+    rating_reason = _extract_tagged_line(raw_clean, ("評分理由",))
+    recommended_action = _extract_tagged_line(raw_clean, ("建議處理",))
+    next_step = _extract_tagged_line(raw_clean, ("⚡ 建議下一步", "⚡ 下一步", "⚡ 本週唯一行動"))
 
     source_url: str | None = None
-    source_line = _extract_tagged_line(raw, ("🔗 來源", "來源連結", "URL"))
+    source_line = _extract_tagged_line(raw_clean, ("🔗 來源", "原文連結", "🔗", "來源連結", "URL"))
     if source_line:
         url_match = _URL_RE.search(source_line)
         if url_match:
             source_url = url_match.group(0)
     if not source_url:
-        top_chunk = "\n".join(raw.splitlines()[:25])
+        top_chunk = "\n".join(raw_clean.splitlines()[:35])
         url_match = _URL_RE.search(top_chunk)
         if url_match:
             source_url = url_match.group(0)
 
-    key_point_lines = _extract_section_lines(raw, ("💡 核心重點", "💡 今日核心重點"))
+    key_point_lines = _extract_section_lines(raw_clean, ("💡 核心重點", "💡 今日核心重點"))
     key_points: list[str] = []
     for line in key_point_lines:
         stripped = line.strip()
         if re.match(r"^(?:\d+\.|[-*])\s+", stripped):
-            key_points.append(_replace_relative_links(stripped))
+            key_points.append(_replace_relative_links(line.rstrip()))
+        elif stripped.startswith("### "):
+            key_points.append(f"- **{_replace_relative_links(stripped[4:].strip())}**")
+    key_points_markdown = sanitize_for_discord(
+        "\n".join(key_point_lines),
+        strip_mermaid=True,
+        table_style="subtext",
+        suppress_link_previews=True,
+    )
 
-    overview_lines = _extract_section_lines(raw, ("📊 一張表看懂", "📊 跨來源主題速覽"))
+    overview_lines = _extract_section_lines(raw_clean, ("📊 一張表看懂", "📊 跨來源主題速覽"))
     overview_table = extract_first_gfm_table(overview_lines)
     overview_sanitized = sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True)
     overview_bullets = [
@@ -627,39 +811,73 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         for line in overview_subtext_sanitized.splitlines()
         if line.lstrip().startswith(("- ", "-# "))
     ]
-    mermaid_blocks = [m.group(0) for m in _MERMAID_BLOCK_RE.finditer(raw)]
+    mermaid_blocks = [m.group(0) for m in _MERMAID_BLOCK_RE.finditer(raw_clean)]
     mermaid_flows = [
         flow for blk in mermaid_blocks if (flow := convert_mermaid_to_discord(blk))
     ]
 
     deep_dives: list[tuple[str, str]] = []
-    for match in _DETAILS_BLOCK_RE.finditer(raw):
-        summary_title = _strip_html_inline(match.group("summary"))
-        if _is_excluded_source_accordion(summary_title):
-            continue
-        body = sanitize_for_discord(
-            match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
-        )
-        if summary_title or body:
-            deep_dives.append((summary_title, body))
+    personal_relevance = ""
+    adoption_intelligence = ""
+    kb_recommendation = ""
+    evidence_and_source = ""
 
-    # Fallback for legacy source reports without <details> blocks
-    if not deep_dives:
-        sections = re.split(r"^##\s+", raw, flags=re.MULTILINE)
-        for sec in sections[1:]:
-            sec_lines = sec.splitlines()
-            sec_title = sec_lines[0].strip()
-            if (
-                sec_title.startswith(("💡", "📊", "🔍"))
-                or "原始內容" in sec_title
-                or "raw content" in sec_title.lower()
-            ):
+    if is_v6:
+        deep_lines = _extract_section_lines(raw_clean, ("🔍 深入解構",))
+        if deep_lines:
+            deep_dives = _extract_h3_subsections(deep_lines)
+        personal_relevance = sanitize_for_discord(
+            "\n".join(_extract_section_lines(raw_clean, ("🧭 對我的意義",))),
+            strip_mermaid=True,
+            table_style="subtext",
+            suppress_link_previews=True,
+        )
+        adoption_intelligence = sanitize_for_discord(
+            "\n".join(_extract_section_lines(raw_clean, ("⚡ Adoption Intelligence",))),
+            strip_mermaid=True,
+            table_style="subtext",
+            suppress_link_previews=True,
+        )
+        kb_recommendation = sanitize_for_discord(
+            "\n".join(_extract_section_lines(raw_clean, ("📚 知識庫收藏建議",))),
+            strip_mermaid=True,
+            table_style="subtext",
+            suppress_link_previews=True,
+        )
+        evidence_and_source = sanitize_for_discord(
+            "\n".join(_extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源資訊",))),
+            strip_mermaid=True,
+            table_style="subtext",
+            suppress_link_previews=True,
+        )
+    else:
+        for match in _DETAILS_BLOCK_RE.finditer(raw_clean):
+            summary_title = _strip_html_inline(match.group("summary"))
+            if _is_excluded_source_accordion(summary_title):
                 continue
-            sec_body = sanitize_for_discord(
-                "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+            body = sanitize_for_discord(
+                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
             )
-            if sec_body:
-                deep_dives.append((sec_title, sec_body))
+            if summary_title or body:
+                deep_dives.append((summary_title, body))
+
+        # Fallback for legacy source reports without <details> blocks
+        if not deep_dives:
+            sections = re.split(r"^##\s+", raw_clean, flags=re.MULTILINE)
+            for sec in sections[1:]:
+                sec_lines = sec.splitlines()
+                sec_title = sec_lines[0].strip()
+                if (
+                    sec_title.startswith(("🎯", "💡", "📊", "🔍"))
+                    or "原始內容" in sec_title
+                    or "raw content" in sec_title.lower()
+                ):
+                    continue
+                sec_body = sanitize_for_discord(
+                    "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                )
+                if sec_body:
+                    deep_dives.append((sec_title, sec_body))
 
     return SourceReport(
         category=category,
@@ -677,6 +895,17 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
         deep_dives=deep_dives,
+        is_v6=is_v6,
+        zh_subject=zh_subject,
+        summary_30s=summary_30s,
+        background_context=background_context,
+        rating_reason=rating_reason,
+        recommended_action=recommended_action,
+        key_points_markdown=key_points_markdown,
+        personal_relevance=personal_relevance,
+        adoption_intelligence=adoption_intelligence,
+        kb_recommendation=kb_recommendation,
+        evidence_and_source=evidence_and_source,
     )
 
 
@@ -1178,25 +1407,53 @@ def _build_markdown_source_post_plans(
     channel_type: str,
     existing_thread_id: str | None = None,
 ) -> list[DiscordMessagePlan]:
-    """Option C: Pure native Discord Markdown + full-width dark-mode PNGs for Table and Mermaid."""
+    """Build native Discord Markdown plans for v6.0 (progressive 4-layer thread split) or legacy v5.x reports."""
     opener_parts: list[str] = [f"# {src.title}"]
-    if src.one_liner:
-        opener_parts.append(f"**🎯 一句話結論**：{src.one_liner}")
+    if src.is_v6:
+        if src.zh_subject:
+            opener_parts.append(f"**中文主旨**：{src.zh_subject}")
+        if src.summary_30s:
+            opener_parts.append(f"\n## 🎯 30 秒理解\n{src.summary_30s}")
 
-    meta_bits: list[str] = []
-    if src.rating:
-        meta_bits.append(_format_discord_rating(src.rating))
-    if src.source_url and len(src.source_url) <= 500:
-        meta_bits.append(f"🔗 [{src.category} 原文](<{src.source_url}>)")
+        meta_bits: list[str] = []
+        if src.rating:
+            meta_bits.append(f"**相關性評分**：{_format_discord_rating(src.rating)}")
+        if src.recommended_action:
+            meta_bits.append(f"**建議處理**：{src.recommended_action}")
+        if src.source_url and len(src.source_url) <= 500:
+            meta_bits.append(f"🔗 [{src.category} 原文](<{src.source_url}>)")
+        else:
+            meta_bits.append(f"📁 {src.category}")
+        if meta_bits:
+            opener_parts.append("\n" + " · ".join(meta_bits))
+        if src.rating_reason:
+            opener_parts.append(f"**評分理由**：{src.rating_reason}")
+        if src.next_step:
+            opener_parts.append(f"**⚡ 建議下一步**：{src.next_step}")
+
+        if src.key_points_markdown:
+            opener_parts.append(f"\n## 💡 核心重點\n{src.key_points_markdown}")
     else:
-        meta_bits.append(f"📁 {src.category}")
-    opener_parts.append(" · ".join(meta_bits))
+        if src.one_liner:
+            opener_parts.append(f"**🎯 一句話結論**：{src.one_liner}")
 
-    if src.next_step:
-        opener_parts.append(f"- **⚡ 下一步**：{src.next_step}")
+        meta_bits = []
+        if src.rating:
+            meta_bits.append(_format_discord_rating(src.rating))
+        if src.source_url and len(src.source_url) <= 500:
+            meta_bits.append(f"🔗 [{src.category} 原文](<{src.source_url}>)")
+        else:
+            meta_bits.append(f"📁 {src.category}")
+        opener_parts.append(" · ".join(meta_bits))
 
-    if src.key_points:
-        opener_parts.append("\n## 💡 核心重點\n" + "\n".join(src.key_points))
+        if src.next_step:
+            opener_parts.append(f"- **⚡ 下一步**：{src.next_step}")
+
+        if src.background_context:
+            opener_parts.append(f"\n## 🎯 先看懂背景\n{src.background_context}")
+
+        if src.key_points:
+            opener_parts.append("\n## 💡 核心重點\n" + "\n".join(src.key_points))
 
     table_img = _render_overview_table_attachment(src.overview_table)
     mermaid_imgs = _render_mermaid_attachments(src.mermaid_blocks)
@@ -1205,8 +1462,10 @@ def _build_markdown_source_post_plans(
         for flow in src.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
+    # Never emit a bare `## 📊 一張表看懂` heading with empty body
     if table_img is not None:
-        opener_parts.append("\n## 📊 一張表看懂")
+        caption = _format_table_caption(src.overview_table, src.overview_subtext_lines)
+        opener_parts.append(f"\n## 📊 一張表看懂\n{caption}")
     elif src.overview_subtext_lines:
         opener_parts.append("\n## 📊 一張表看懂\n" + "\n".join(src.overview_subtext_lines))
 
@@ -1248,6 +1507,7 @@ def _build_markdown_source_post_plans(
             )
         )
 
+    # Reply 1: Deep Dive
     if src.deep_dives:
         sections = []
         for heading_title, body in src.deep_dives:
@@ -1255,6 +1515,26 @@ def _build_markdown_source_post_plans(
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 深入解構\n\n" + "\n\n".join(sections)
         for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
+            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+
+    # Reply 2 (v6.0): Personal Relevance + Adoption Intelligence
+    if src.is_v6 and (src.personal_relevance or src.adoption_intelligence):
+        adopt_parts: list[str] = []
+        if src.personal_relevance:
+            adopt_parts.append(f"## 🧭 對我的意義（Personal Relevance）\n{src.personal_relevance}")
+        if src.adoption_intelligence:
+            adopt_parts.append(f"## ⚡ Adoption Intelligence｜如何採用\n{src.adoption_intelligence}")
+        for chunk in chunk_text("\n\n".join(adopt_parts), limit=CHUNK_TARGET_CHARS):
+            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+
+    # Reply 3 (v6.0): Knowledge Base Recommendation + Evidence & Source Metadata
+    if src.is_v6 and (src.kb_recommendation or src.evidence_and_source):
+        kb_parts: list[str] = []
+        if src.kb_recommendation:
+            kb_parts.append(f"## 📚 知識庫收藏建議\n{src.kb_recommendation}")
+        if src.evidence_and_source:
+            kb_parts.append(f"## ⚖️ 證據邊界與來源資訊\n{src.evidence_and_source}")
+        for chunk in chunk_text("\n\n".join(kb_parts), limit=CHUNK_TARGET_CHARS):
             plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
 
     return plans
@@ -1267,19 +1547,27 @@ def _build_markdown_distillation_post_plans(
     channel_type: str,
     existing_thread_id: str | None = None,
 ) -> list[DiscordMessagePlan]:
-    """Option C: Pure native Discord Markdown + full-width dark-mode PNGs for Daily Distillation."""
+    """Build native Discord Markdown plans for v3.0 or legacy Daily Distillation."""
     dist = bundle.distillation
     assert dist is not None
 
     opener_parts: list[str] = [f"# {dist.title}"]
-    if dist.one_liner:
-        opener_parts.append(f"**🎯 今日一句話結論**：{dist.one_liner}")
-    opener_parts.append(f"-# 📅 {bundle.date} · 📚 {len(bundle.sources)} 篇來源報告")
-    if dist.weekly_action:
-        opener_parts.append(f"- **⚡ 本週唯一行動**：{dist.weekly_action}")
-
-    if dist.key_points:
-        opener_parts.append("\n## 💡 今日核心重點\n" + "\n".join(dist.key_points))
+    if dist.is_v6:
+        opener_parts.append(f"-# 📅 {bundle.date} · 📚 {len(bundle.sources)} 篇來源報告")
+        if dist.overview_prose:
+            opener_parts.append(f"\n## 🎯 今日脈絡總覽\n{dist.overview_prose}")
+        if dist.adoption_highlights:
+            opener_parts.append(f"\n## ⚡ 今日高優先採用機會\n{dist.adoption_highlights}")
+        if dist.key_points_markdown:
+            opener_parts.append(f"\n## 💡 今日核心重點\n{dist.key_points_markdown}")
+    else:
+        if dist.one_liner:
+            opener_parts.append(f"**🎯 今日一句話結論**：{dist.one_liner}")
+        opener_parts.append(f"-# 📅 {bundle.date} · 📚 {len(bundle.sources)} 篇來源報告")
+        if dist.weekly_action:
+            opener_parts.append(f"- **⚡ 本週唯一行動**：{dist.weekly_action}")
+        if dist.key_points:
+            opener_parts.append("\n## 💡 今日核心重點\n" + "\n".join(dist.key_points))
 
     table_img = _render_overview_table_attachment(dist.overview_table)
     mermaid_imgs = _render_mermaid_attachments(dist.mermaid_blocks)
@@ -1288,8 +1576,10 @@ def _build_markdown_distillation_post_plans(
         for flow in dist.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
+    # Never emit a bare `## 📊 跨來源主題速覽` heading with empty body
     if table_img is not None:
-        opener_parts.append("\n## 📊 跨來源主題速覽")
+        caption = _format_table_caption(dist.overview_table, dist.overview_subtext_lines)
+        opener_parts.append(f"\n## 📊 跨來源主題速覽\n{caption}")
     elif dist.overview_subtext_lines:
         opener_parts.append("\n## 📊 跨來源主題速覽\n" + "\n".join(dist.overview_subtext_lines))
 
@@ -1336,6 +1626,11 @@ def _build_markdown_distillation_post_plans(
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 主題深入解構\n\n" + "\n\n".join(sections)
         for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
+            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+
+    if dist.is_v6 and dist.evidence_notes:
+        ev_text = f"## ⚖️ 證據邊界與來源清單\n{dist.evidence_notes}"
+        for chunk in chunk_text(ev_text, limit=CHUNK_TARGET_CHARS):
             plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
 
     return plans
