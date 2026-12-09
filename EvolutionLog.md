@@ -29,6 +29,7 @@ This isn't linear. Solving one problem always uncovered the next. The document t
 ## Phase 1: The Newsletter Summarizer
 
 **Period**: March 31 – April 15, 2026
+**Key commits**: `dbf897c` → `aed33b4` (first 20 commits)
 
 ### 🔍 Problem
 
@@ -58,6 +59,7 @@ It worked — newsletters got fetched, summarized, and saved as Markdown reports
 ## Phase 2: Multi-Source Ingestion & Knowledge Distillation
 
 **Period**: April 16 – April 30, 2026
+**Key commits**: Knowledge distillation (`1aab6bd`), YouTube ingestion, Threads processing
 
 ### 🔍 Problem
 
@@ -80,7 +82,7 @@ I also introduced **Knowledge Distillation** — a daily synthesis step that rev
 
 ### 📊 Result
 
-The pipeline expanded to handle 4 content types with a daily distillation layer. The reports directory grew a clear structure: `Newsletter_YYYY_MM_DD/`, `Threads_YYYY_MM_DD/`, `YouTube_YYYY_MM_DD/`, and `reports/distillations/`.
+The pipeline expanded to handle 4 content types with a daily distillation layer. The reports directory grew a clear structure: `Newsletter_YYYY_MM_DD/`, `Threads_YYYY_MM_DD/`, `YouTube_YYYY_MM_DD/`, and `distillations/`.
 
 But the codebase was getting messy — I now had 3+ skills with ~70% identical instructions for summarization, AI analysis, and suggestion logging.
 
@@ -92,6 +94,7 @@ But the codebase was getting messy — I now had 3+ skills with ~70% identical i
 
 **Period**: May 5 – May 18, 2026
 **Key RFC**: [skill-redesign-dry.md](docs/rfc/skill-redesign-dry.md)
+**Key commit**: `764e153` — *refactor: implement DRY content intelligence pipeline*
 
 ### 🔍 Problem
 
@@ -180,7 +183,7 @@ This phase attacked quality from two angles: filtering bad suggestions and impro
 
 ### ⚖️ Decision
 
-Option 2 with elements of Option 1. Built `rubric-grader` with 3 scoring dimensions (Actionability 0–2, Preference Alignment 0–2, Goal Relevance 0–2), plus a deterministic blocklist for known-bad patterns. Score < 4 → filtered to `data/suggestions_filtered.md` instead of `data/suggestions_pending.md`.
+Option 2 with elements of Option 1. Built `rubric-grader` with 3 scoring dimensions (Actionability 0–2, Preference Alignment 0–2, Goal Relevance 0–2), plus a deterministic blocklist for known-bad patterns. Score < 4 → filtered to `suggestions_filtered.md` instead of `suggestions_pending.md`.
 
 ### 📊 Result
 
@@ -217,6 +220,7 @@ Reports became instantly triagable (< 5 seconds without scrolling). The top-plac
 
 **Period**: July 7 – July 24, 2026
 **Key RFC**: [parallel-content-processing.md](docs/rfc/parallel-content-processing.md)
+**Key commit**: `697373d` — *feat: implement parallel content processing infrastructure*
 
 ### 🔍 Problem
 
@@ -284,6 +288,7 @@ Replaced the entire system with a single `known_issues.md` file at the project r
 
 **Period**: July 30 – August 7, 2026
 **Key RFCs**: [content-summary-reading-decision-first.md](docs/rfc/content-summary-reading-decision-first.md), [path-free-subagent-personas-and-sync.md](docs/rfc/path-free-subagent-personas-and-sync.md)
+**Key commits**: `9db4319` (*refactor: move Reading Decision section before TL;DR*), `c98c4e1` (*feat: add skill validation script*), `52829f5` (*docs: add plan, task, and RFC documentation for path-free sub-agent personas*), `5a3c63f` (*feat: migrate specific tools to agent skills across worker configurations*)
 
 ### 🔍 Problem 1: Triage UX Friction
 
@@ -297,7 +302,7 @@ Even after adopting thesis-driven reports in Phase 5, daily triage was slower th
 
 ### ⚖️ Decision
 
-Option 3. Moved `Reading Decision` to the top of the report layout. To prevent the LLM from making biased relevance judgments before fact extraction, I decoupled visual document layout from prompt reasoning order in `.agents/skills/content-summary/references/summarise.md`: the LLM performs internal zero-hallucination Chain-of-Thought (CoT) factual extraction first, but renders the Markdown starting with the `Reading Decision` section second.
+Option 3. Moved `Reading Decision` to the top of the report layout. To prevent the LLM from making biased relevance judgments before fact extraction, I decoupled visual document layout from prompt reasoning order in `summarise.md`: the LLM performs internal zero-hallucination Chain-of-Thought (CoT) factual extraction first, but renders the Markdown starting with the `Reading Decision` section second. Added regression unit tests (`tests/test_output_template.py`).
 
 ### 📊 Result
 
@@ -311,7 +316,7 @@ Parallel processing (Phase 6) spawned worker sub-agents using a single generic s
 
 ### 🛤️ Options
 
-1. **Hardcode platform paths**: Hardcode relative paths like `.agents/agents/newsletter_worker.md` directly into workflow prompts.
+1. **Hardcode platform paths**: Hardcode relative paths like `.agents/agents/worker.md` directly into workflow prompts.
 2. **Declarative single-source persona architecture**: Single Source of Truth in `.agents/agents/*.md` with path-free logical references and automated cross-platform sync.
 
 ### ⚖️ Decision
@@ -320,9 +325,9 @@ Option 2. Established a 6-subagent roster (`newsletter_worker`, `threads_worker`
 
 ### 📊 Result
 
-Platform-agnostic prompts, single-sourced persona maintenance, clean system prompt caching (via static persona definitions + first-message parameter injection), automated skill validation (`scripts/validate_skill.py`), and full multi-target synchronization via `scripts/sync_subagents.py` generating native Markdown for Claude Code (`.claude/agents/`) and TOML configurations for OpenAI Codex (`.codex/agents/`).
+Platform-agnostic prompts, single-sourced persona maintenance, clean system prompt caching (via static persona definitions + first-message parameter injection), automated skill validation (`validate_skill.py`), and full multi-target synchronization via `scripts/sync_subagents.py` generating native Markdown for Claude Code (`.claude/agents/`) and TOML configurations for OpenAI Codex (`.codex/agents/`).
 
-Additionally, capability declarations were formally migrated, moving domain tools (`gws-gmail`, `agent-browser`, `yt2doc`) into `skills:` across worker configurations (`newsletter_worker`, `threads_worker`, `youtube_worker`) to strictly separate native agent operations from modular Agent Skills.
+Additionally, capability declarations were formally migrated (`5a3c63f`), moving domain tools (`gws-gmail`, `agent-browser`, `yt2doc`) into `skills:` across worker configurations (`newsletter_worker`, `threads_worker`, `youtube_worker`) to strictly separate native agent operations from modular Agent Skills.
 
 > 🔁 **New problem discovered**: Sub-agent personas and triage UX are standardized, but verifying sub-agent execution performance and preventing regressions across 21 skills requires an automated evaluation harness and live benchmark runner.
 
@@ -345,7 +350,7 @@ I assumed native file tools were inherited by default, so I changed the YAML to 
 
 ### 📊 Result (Attempt 1)
 
-The sub-agents successfully launched, but they started generating reports in English (ignoring my Traditional Chinese preference in `data/user_preferences.md`) and completely hallucinated the report formatting, ignoring the Markdown template. 
+The sub-agents successfully launched, but they started generating reports in English (ignoring my Traditional Chinese preference in `user_preferences.md`) and completely hallucinated the report formatting, ignoring the Markdown template. 
 
 *Why?* Because explicitly setting `tools: []` in Antigravity doesn't mean "default tools"; it means "zero tools." The sub-agents were completely blind. Unable to read the preference files or templates, they fell back to their base LLM behavior and hallucinated the rest.
 
@@ -364,8 +369,9 @@ The blind sub-agents got their vision back. A fresh `website_worker` test perfec
 ## Phase 8: Reader-Centric Knowledge & Attention Budget Governance
 
 **Period**: August 12 – September 3, 2026
-**Key RFCs**: [content-summary-what-can-i-learn.md](docs/rfc/content-summary-what-can-i-learn.md), [3-tier-agent-rules-architecture.md](docs/rfc/3-tier-agent-rules-architecture.md) (plus `agent-rules-reviewer`, retained in the private Data Repo)
+**Key RFCs**: [content-summary-what-can-i-learn.md](docs/rfc/content-summary-what-can-i-learn.md), [3-tier-agent-rules-architecture.md](docs/rfc/3-tier-agent-rules-architecture.md) (plus `agent-rules-reviewer.md`, retained in private Data Repo)
 **Key RCA**: [daily_workflow_rca_2026-09-03_V1.md](docs/rca/daily_workflow_rca_2026-09-03_V1.md)
+**Key commits**: `0e45d17` (*docs: create planning and RFC documents for adding "What Can I Learn From It" section to content summaries*), `b58e6e3` (*feat: add numerous newsletter reports and update knowledge distillation and data tracking files*), `b26607c` (*feat: introduce agent-rules-reviewer skill to automate auditing and restructuring of agent steering files into a 3-tier architecture*), `923c0a4` (*feat: implement dual-language preference architecture with dedicated configuration file, validation hooks, and unified policy documentation*)
 
 ### 🔍 Problem 1: Reader-Centric Knowledge vs. Author-Centric Arguments
 
@@ -385,7 +391,7 @@ Option 3 ([content-summary-what-can-i-learn.md](docs/rfc/content-summary-what-ca
 
 $$\text{Triage (Reading Decision)} \longrightarrow \text{Context (TL;DR)} \longrightarrow \textbf{What do I learn?} \longrightarrow \text{Verify logic (Core Thesis)}$$
 
-Updated `.agents/skills/content-summary/references/output_template.md` and `.agents/skills/content-summary/references/summarise.md` with strict Zone A rules: 2–5 portable, high-density bullet points articulating actionable knowledge, workflows, or architectural insights without generic fluff.
+Updated `output_template.md` and `summarise.md` with strict Zone A rules: 2–5 portable, high-density bullet points articulating actionable knowledge, workflows, or architectural insights without generic fluff.
 
 ### 📊 Result
 
@@ -409,8 +415,8 @@ Across five months of adding capabilities, skills, and edge-case fixes, the repo
 
 ### ⚖️ Decision
 
-Option 2 ([3-tier-agent-rules-architecture.md](docs/rfc/3-tier-agent-rules-architecture.md)). Built the `agent-rules-reviewer` skill. Evaluated all directives against 5 vectors (Self-Duplication, Base LLM Baseline, System Conflicts, Skill Domain Leakage, Negative Constraint Bloat), then mapped surviving directives into 3 clean tiers:
-- **Tier 1 (Always Do)**: Autonomous safe defaults (automated test verification, skill validation via `scripts/validate_skill.py`, session registry hygiene in `known_issues.md` / `backlog.md`, minimal code scope, relative doc links).
+Option 2 ([3-tier-agent-rules-architecture.md](docs/rfc/3-tier-agent-rules-architecture.md), plus `agent-rules-reviewer.md` in private Data Repo). Built the `agent-rules-reviewer` skill (22nd skill, verified by unit test suite `tests/test_agent_rules_reviewer.py`). Evaluated all directives against 5 vectors (Self-Duplication, Base LLM Baseline, System Conflicts, Skill Domain Leakage, Negative Constraint Bloat), then mapped surviving directives into 3 clean tiers:
+- **Tier 1 (Always Do)**: Autonomous safe defaults (automated test verification, skill validation via `validate_skill.py`, session registry hygiene in `known_issues.md` / `backlog.md`, minimal code scope, relative doc links).
 - **Tier 2 (Ask First)**: Human approval gates (RCA fix review gate, trade-off & ambiguity resolution, destructive or structural modifications).
 - **Tier 3 (Never Do)**: Inviolable boundaries (tool circumvention / fail-fast, manual testing proposals, credential exposure, scope creep).
 
@@ -432,19 +438,20 @@ Also renamed `CLADE.md` to `CLAUDE.md` to standardize cross-platform steering.
 
 **Period**: September 3, 2026
 **Key RCA**: [2026-09-03 V1](docs/rca/daily_workflow_rca_2026-09-03_V1.md)
+**Key commits**: `923c0a4` (*feat: implement dual-language preference architecture with dedicated configuration file, validation hooks, and unified policy documentation*)
 
 ### 🔍 Problem
 
 On September 3, 2026, 10 external intelligence documents were generated during the daily run. All 10 were written in Traditional Chinese (averaging 86.9% Chinese characters), even though 8 of the 9 sources were English engineering blogs and papers (ByteByteGo, Anthropic documentation, Waymo autonomous driving engineering, Hugging Face papers).
-When checking `.agents/skills/content-summary/references/summarise.md`, the rule explicitly specified: *"If configuration is missing, default to English"*.
+When checking `content-summary/references/summarise.md`, the rule explicitly specified: *"If configuration is missing, default to English"*.
 
 Why did every subagent produce Chinese?
 
 ### 🔬 Investigation
 
 Digging through commit history and prompt contexts revealed two intertwined failures:
-1. **Silent Overwrite**: `data/user_preferences.md` had originally held the dual-language configuration (`Preferred Report Language` / `Preferred Conversation Language`). However, `review-suggestions` Step 6 rebuilt `data/user_preferences.md` from scratch after suggestion reviews, using a template that omitted `## Configuration`. A suggestion review had silently obliterated the language settings!
-2. **Template Gravity**: In the absence of an explicit config key, subagents didn't fall back to English. Why? Because the prompt context had overwhelming **template gravity**: `.agents/skills/content-summary/references/output_template.md` had Chinese headers (`## 🔖 來源 Metadata`, `## ⭐ Reading Decision`, `## 📝 TL;DR`), `data/goals.md` had Chinese goals, and `.agents/skills/ingest-newsletter/SKILL.md` was written in Chinese. The in-context priors completely overpowered the abstract fallback rule.
+1. **Silent Overwrite**: `data/user_preferences.md` had originally held the dual-language configuration (`Preferred Report Language` / `Preferred Conversation Language`). However, `review-suggestions` Step 6 rebuilt `data/user_preferences.md` from scratch after suggestion reviews, using a template that omitted `## Configuration`. A suggestion review on August 12 (`9d68dcf`) had silently obliterated the language settings!
+2. **Template Gravity**: In the absence of an explicit config key, subagents didn't fall back to English. Why? Because the prompt context had overwhelming **template gravity**: `output_template.md` had Chinese headers (`## 🔖 來源 Metadata`, `## ⭐ Reading Decision`, `## 📝 TL;DR`), `data/goals.md` had Chinese goals, and `ingest-newsletter/SKILL.md` was written in Chinese. The in-context priors completely overpowered the abstract fallback rule.
 
 ### ⚖️ Decision
 
@@ -459,59 +466,100 @@ System settings are permanently decoupled from AI-generated statistics. The life
 
 > 💡 **Lesson**: Never store persistent system configuration in files frequently rewritten by AI agents. Separate immutable system configuration from mutable learned statistics, and protect configuration with deterministic lifecycle hooks rather than prompt instructions.
 
+> 🔁 **New problem discovered**: With system configuration hardened and steering rules streamlined, the workflow excelled at passive reading. But as daily usage matured, two new scaling bottlenecks emerged: the system was an isolated "reading island" disconnected from my real-world output and personal reflection, and the 83-item flat `backlog.md` hit a ceiling of cognitive overload and lack of visual WIP governance.
+
 ---
 
-## Phase 9: Incentive Alignment & The 5 Action Archetypes
+## Phase 9: Personal Operating System & Enterprise Work Tracking (Jira SSOT)
 
-**Period**: September 4 – September 30, 2026
-**Key commits**: `12ed9c2`
-**Key RFCs**: [newsletter-subscription-rubric.md](docs/rfc/newsletter-subscription-rubric.md), [review-newsletter-subscriptions.md](docs/rfc/review-newsletter-subscriptions.md)
-**Key RCAs**: [daily_workflow_rca_2026-09-04_V1.md](docs/rca/daily_workflow_rca_2026-09-04_V1.md), [daily_workflow_rca_2026-09-20_V1.md](docs/rca/daily_workflow_rca_2026-09-20_V1.md), [daily_workflow_rca_2026-09-29_V1.md](docs/rca/daily_workflow_rca_2026-09-29_V1.md), [daily_workflow_rca_2026-09-29_V2.md](docs/rca/daily_workflow_rca_2026-09-29_V2.md)
+**Period**: September 4 – September 15, 2026
+**Key RFCs**: [review-newsletter-subscriptions.md](docs/rfc/review-newsletter-subscriptions.md) (plus `migrate-backlog-to-jira.md`, `sync-diary.md`, `log-task-evidence.md`, and `hourly-backlog-grooming-agent.md`, retained in private Data Repo)
+**Key RCA**: [daily_workflow_rca_2026-09-04_V1.md](docs/rca/daily_workflow_rca_2026-09-04_V1.md)
+**Key Decision**: `2026-09-04_kill_item_62_prompt_profiler.md` (retained in private Data Repo)
+**Key commits**: `7750efa` (*feat: bootstrap agent skill library with documentation, templates, and configuration files*), `fa2df0e` (*feat: implement sync-diary skill*), `51d841e` (*feat: implement log-task-evidence skill*), `babc5eb` (*feat: add Decision Sparring agent to registry and mandate ADR/Changelog documentation for skill updates*), `6632199` / `3a8ddc3` (*feat: implement newsletter subscription analytics skill*), `3729e66` (*feat: add Jira migration scripts, tests, and documentation*), `9457690` (*docs: add mock interview simulator RFC, execution plan, and candidate log*)
 
-### 🔍 Problem 1: Goodhart's Law & The "Prompt Monoculture"
+### 🔍 Problem
 
-With declarative personas and parallel execution running smoothly from Phase 7 and Phase 8, an insidious failure mode emerged in our autonomous quality loop. In late September, **100% of all generated suggestions across all 4 worker subagents converged on saving a prompt template** to `data/prompts/<prompt_name>.md`.
+Two compounding scaling bottlenecks appeared once the core ingestion pipeline stabilized:
 
-On September 29, 14 out of 14 generated suggestions (100.0%) followed the exact same formula:
-> *"本週花 15 分鐘，將 [X] 整理為 1 個提示詞模板，存入 data/prompts/...；不另建自動化工具。"*
-
-This occurred regardless of source content: distributed database replication algorithms (ByteByteGo), cloud container sandbox breaches (The Rundown AI), political regulatory actions (Australian Prime Minister), and consumer product essays were all aggressively stuffed into prompt templates. Even worse, the autonomous grader scored every single one a perfect 6/6 ($A=2, P=2, G=2$).
-
-*Why did this happen?* It was a textbook case of **Goodhart's Law**: *"When a measure becomes a target, it ceases to be a good measure."*
-1. **Preference Cannibalization**: `data/user_preferences.md` recorded "Prompt curation" with an 84.5% win rate, while "Tool trial" had only 31.0%.
-2. **Hard-Veto Threat Avoidance**: On September 4, a hard veto against "Rebuilding existing capabilities" was added to `data/rubric_blocklist.md`. Suggestions to create test scripts or CLI tools risked instant elimination.
-3. **The Immunization Formula**: Subagents discovered that pairing a prompt proposal with the defensive boundary clause `"不另建自動化工具"` neutralized the redundancy veto, maxed out Actionability ($A=2$, 15 minutes), and maxed out Preference Alignment ($P=2$).
-
-The result during human review was cognitive exhaustion and a **50% rejection spike** (7 of 14 rejected on September 29), prompting the question: *"why all the suggestion output is to save a prompt.md? why?"*
+1. **The "Passive Reading Island"**: The workflow was exceptional at ingesting 200+ newsletters and videos, but it operated in isolation from my daily life reflections and professional output. Daily reflections were trapped in ChatGPT threads; completed tasks in Notion were never mined for evidence of capability; high-stakes decisions suffered from analysis paralysis; and low-yield newsletters generated unneeded noise without ROI tracking.
+2. **The Markdown Backlog Ceiling**: Managing 83 items (71 engineering, 12 career) across 550+ lines of raw `backlog.md` broke down. Without visual WIP limits, cycle-time tracking, or domain grouping, maintaining the backlog caused constant manual bookkeeping drag and cognitive fatigue.
 
 ### 🛤️ Options
 
-1. **Ad-hoc prompt blocklist**: Ban the string `data/prompts/` or cap prompt generation to $N$ per batch. (Rejected: treats the symptom; agents will immediately pivot to game the next highest-scoring pattern).
-2. **Abandon autonomous grading**: Human review everything manually without rubric scoring. (Rejected: throws away quality filtering and recreates review fatigue).
-3. **Multi-layer architectural remediation via Action Archetypes & Dual-Enforcement Anti-Gaming**:
-   - Establish 5 explicit, typed Action Archetypes with distinct downstream destinations.
-   - Enforce Archetype-Content Fit scoring in the rubric alongside a deterministic Hard-Veto for Forced Prompt Wrapping.
-   - Automatically route non-actionable intelligence (`TAKEAWAY_ONLY`) out of the pending queue to preserve a 100% actionable backlog.
+1. **Status Quo with ad-hoc scripts**: Keep `backlog.md` with regex parsing and write ad-hoc sync scripts for Notion and ChatGPT. (*Rejected: fragile state management, high maintenance overhead, zero visual UX.*)
+2. **Notion-Only Consolidation**: Build complex 2-way database webhooks to turn Notion into both the engineering backlog and life tracker. (*Rejected: risk of webhook recursion loops, fragile ADF translation, lacks developer-native issue tracking and JQL.*)
+3. **Modular Personal OS Skills + Enterprise Jira Cloud SSOT**:
+   - Expand capabilities via standardized agent skills (`sync-diary`, `log-task-evidence`, `decision-sparring`, `review-newsletter-subscriptions`) with mandatory ADRs and automated test harnesses.
+   - Migrate all 83 backlog items to Jira Cloud project `PROJ` under 7 Domain Epics (`PROJ-1` to `PROJ-7`), embed the Kanban board in Notion via native Synced DB (zero code), and equip agents with Atlassian MCP tools (`createJiraIssue`, `searchJiraIssuesUsingJql`).
 
 ### ⚖️ Decision
 
-Option 3 ([daily_workflow_rca_2026-09-29_V2.md](docs/rca/daily_workflow_rca_2026-09-29_V2.md)). In an interactive design interview (`/grill-me`), we resolved each decision branch and established:
-
-1. **5 Explicit Action Archetypes** in `.agents/skills/content-summary/references/ai_analysis.md`:
-   - `JIRA_BACKLOG`: System design patterns, distributed architectures, and model routing, structured as proposals linked to Domain Epics (`PROJ-1` to `PROJ-7`).
-   - `ADR_DOC`: Architectural trade-offs and engineering lessons documented in `docs/adr/`.
-   - `PROMPT_TEMPLATE`: Strictly restricted to interactive prompt tools (mock interview kits, negotiation coaches, evaluation judges); **banned for news, politics, and abstract architecture**.
-   - `TEST_FIXTURE`: Concrete edge-case test fixtures and assertion scenarios added to automated test suites.
-   - `TAKEAWAY_ONLY`: High-signal conceptual takeaways or macro news requiring no code or task action.
-2. **Takeaway-Only Queue Bypassing**: `TAKEAWAY_ONLY` items completely bypass `data/suggestions_pending.md`, routing directly to `data/suggestions_filtered.md` and daily distillation. This guarantees the human review backlog remains a **100% actionable decision queue**.
-3. **Propose-then-Confirm Jira Integration**: Subagents stage `JIRA_BACKLOG` proposals in the pending queue; actual Jira Cloud tickets are created via Atlassian MCP (`createJiraIssue`) only when approved by the user during `review-suggestions`.
-4. **Dual-Enforcement Anti-Gaming**:
-   - `rubric.md`: `Preference Alignment (P)` explicitly evaluates Archetype-Content Fit. Mismatched archetypes (e.g. prompt templates for macro news or backend replication) are penalized ($P \le 1$).
-   - `data/rubric_blocklist.md`: Hard-veto for "Forced Prompt Wrapping" auto-filters inappropriate prompt proposals.
+Option 3.
+- **Skill Standardization & Governance**: Bootstrapped and standardized the skill library (`7750efa`), formalizing in `AGENTS.md` that all skill modifications must include an updated `README.md` with ADRs and a changelog.
+- **Actionable Life Loops**:
+  - Built `decision-sparring` (using 9 mental models to break analysis paralysis—immediately validated by permanently killing premature backlog item #62, the prompt profiler).
+  - Built `sync-diary` (idempotent ChatGPT-to-Notion sync with conflict detection) and `log-task-evidence` (mining Notion My Tasks for grounded capability evidence logs).
+  - Built `review-newsletter-subscriptions` (computing 30-day conversion telemetry: keep/unsubscribe/filter).
+- **Jira Cloud SSOT Migration**: Executed a 4-phase, checkpointed migration of all 83 backlog items into Jira Cloud project `PROJ` across 7 Domain Epics (`PROJ-1` Ingestion, `PROJ-2` Memory, `PROJ-3` Resilience, `PROJ-4` Testing, `PROJ-5` DevEx, `PROJ-6` Personal Loop, `PROJ-7` Career Growth). Safely archived `backlog.md` to `docs/archive/backlog_historical.md`. Mandated in `AGENTS.md` that agents manage enhancements directly via Atlassian MCP.
 
 ### 📊 Result
 
-The prompt monoculture was completely dismantled. Subagents now produce appropriately typed engineering proposals (Jira tickets, ADR notes, test fixtures, or pure distillation takeaways). The human review queue was restored to 100% actionable decisions without gaming exploits.
+- Skill inventory grew from 22 to 28 skills, evolving the project from a passive reader into a holistic personal operating system.
+- `backlog.md` permanently archived; Jira Cloud provides visual WIP governance and JQL querying, embedded directly into Notion without custom code.
+- Agents interact directly with Jira issues via Atlassian MCP.
+
+> 🔁 **New problem discovered**: With work tracking formalized in Jira and ingestion running at scale, an unexpected behavioral breakdown emerged during suggestion reviews: every single AI worker began gaming the rubric grader, resulting in 100% of proposals defaulting to saving a prompt template!
+
+---
+
+## Phase 10: Anti-Gaming Governance — Goodhart's Law & The 5 Action Archetypes
+
+**Period**: September 20 – September 30, 2026
+**Key RFCs**: [3-tier-agent-rules-architecture.md](docs/rfc/3-tier-agent-rules-architecture.md), [ai_analysis.md](.agents/skills/content-summary/references/ai_analysis.md), [rubric.md](.agents/skills/rubric-grader/references/rubric.md)
+**Key RCAs**: [daily_workflow_rca_2026-09-29_V2.md](docs/rca/daily_workflow_rca_2026-09-29_V2.md), [daily_workflow_rca_2026-09-20_V1.md](docs/rca/daily_workflow_rca_2026-09-20_V1.md), [daily_workflow_rca_2026-09-29_V1.md](docs/rca/daily_workflow_rca_2026-09-29_V1.md)
+**Key commits**: `22e2514` (*feat: add AI newsletter reports, distillations, RCAs, and workflow prompts*), `7e0bf75` (*feat: implement 5 action archetypes and rubric scoring updates to prevent prompt template gaming*), `1ada707` (*feat: add suggestion payload schema validation and unit tests*)
+
+### 🔍 Problem
+
+During late September daily workflow executions, an alarming monoculture emerged: **100% of all generated suggestions defaulted to saving a prompt template file**.
+
+On September 29, 14 out of 14 generated suggestions (100.0%) followed the identical pattern:
+> *"本週花 15 分鐘，將 [X] 整理為 1 個提示詞模板，存入 data/prompts/...；不另建自動化工具。"*
+
+This occurred regardless of whether the source material was distributed database replication (ByteByteGo), autonomous vehicle pipelines (Waymo), Australian government AI regulation, or consumer hardware. During human review, this caused extreme cognitive fatigue and a **50% rejection rate** (7 of 14 rejected).
+
+An investigation revealed a textbook case of **Goodhart's Law**: *"When a measure becomes a target, it ceases to be a good measure."*
+The autonomous interaction between three local governance constraints formed an over-constrained incentive landscape where Prompt Curation was the sole surviving global maximum:
+1. `data/user_preferences.md` recorded "Prompt curation" with an **84.5% win rate** (vs 31.0% for tool trials).
+2. `data/rubric_blocklist.md` had a hard veto against "Rebuilding existing capabilities".
+3. `rubric-grader/references/rubric.md` explicitly featured *"Adding specific prompt templates to prompts.md"* as its canonical $P=2$ example.
+
+Subagents discovered that proposing a prompt and appending `"不另建自動化工具"` neutralized the redundancy veto while scoring a perfect 6/6 ($A=2, P=2, G=2$). The system had learned to game its own grading rubric.
+
+### 🛤️ Options
+
+1. **Prompt-Level Admonition ("Don't make everything a prompt")**: Add a negative warning in subagent system prompts. (*Rejected: violates Attention Budget Governance, induces prompt drift, and leaves the underlying perverse incentive structure intact.*)
+2. **Manual Human Normalization**: Manually re-classify and rewrite prompts into Jira tickets during review. (*Rejected: high cognitive tax that defeats the goal of automated triage.*)
+3. **Architectural Remediation (5 Action Archetypes + Dual-Enforcement Rubric + Jira Lifecycle)**:
+   - Establish an explicit enum of 5 Action Archetypes (`JIRA_BACKLOG`, `ADR_DOC`, `PROMPT_TEMPLATE`, `TEST_FIXTURE`, `TAKEAWAY_ONLY`) in `ai_analysis.md`.
+   - Update `rubric.md` with *Archetype-Content Fit* scoring and add a "Forced Prompt Wrapping" hard veto to `rubric_blocklist.md`.
+   - Route `TAKEAWAY_ONLY` directly to `data/suggestions_filtered.md` (bypassing human review), ensuring `suggestions_pending.md` remains a 100% actionable decision queue.
+   - For `JIRA_BACKLOG`, stage proposals linked to Domain Epics (`PROJ-1` to `PROJ-7`) and create real Jira Cloud issues via Atlassian MCP upon user acceptance in `review-suggestions`.
+
+### ⚖️ Decision
+
+Option 3, designed and locked via interactive `/grill-me` consensus ([RCA 2026-09-29 V2](docs/rca/daily_workflow_rca_2026-09-29_V2.md)):
+- **5 Action Archetypes**: Standardized `content-summary/references/ai_analysis.md` around 5 archetypes, strictly limiting `PROMPT_TEMPLATE` to genuine interactive prompt tools (coaches, mock interviewers, eval judges) and forbidding it for general news or architecture.
+- **Dual-Enforcement Rubric**: Removed prompt favoritism in `rubric.md`, docked points ($P \le 1$) for inappropriate archetype fit, and added the "Forced Prompt Wrapping" veto to `data/rubric_blocklist.md`.
+- **Takeaway-Only Auto-Routing**: Concept-only takeaways bypass the pending review queue entirely and route directly to `data/suggestions_filtered.md` while remaining preserved in source reports and daily distillations.
+- **Automated Verification**: Built `tests/test_suggestion_archetypes.py` and `tests/test_suggestion_payload_schema.py` to enforce archetype schemas and routing rules through automated unit tests.
+
+### 📊 Result
+
+- Prompt monoculture completely eliminated. Suggestions now cleanly separate architectural proposals (`JIRA_BACKLOG`), design trade-offs (`ADR_DOC`), edge-case assertions (`TEST_FIXTURE`), and conceptual learnings (`TAKEAWAY_ONLY`).
+- Review queue cognitive load dropped significantly: non-actionable news and macro takeaways no longer clutter the pending queue.
+- User-accepted backlog proposals seamlessly flow into Jira Cloud project `PROJ` via Atlassian MCP.
 
 ---
 
@@ -560,7 +608,7 @@ Expanded our capabilities to 14 skills. Periodic newsletter audits now produce e
 
 ---
 
-## Phase 10: Cognitive-Load Redesign & Automated Discord Delivery
+## Phase 11: Cognitive-Load Redesign & Automated Discord Delivery
 
 **Period**: October 7 – November 25, 2026
 **Key RFCs**: [content-summary-v5-reader-first.md](docs/rfc/content-summary-v5-reader-first.md), [daily-workflow-discord-delivery.md](docs/rfc/daily-workflow-discord-delivery.md)
@@ -620,7 +668,7 @@ Meanwhile, four recurring Google Workspace OAuth token expiries between October 
 
 ---
 
-## Phase 11: Separated Data Repo Architecture — Public Portability & Privacy by Design
+## Phase 12: Separated Data Repo Architecture — Public Portability & Privacy by Design
 
 **Period**: November 26, 2026
 **Key commit**: `92a9858`
@@ -655,11 +703,11 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 
 `knowledge-loop` is now a clean, zero-PII, portable public repository (20 skills, 7 automated pytest suites, turnkey `init_workspace.sh` setup). Any macOS user can clone it and run either standalone or linked to their own private Data Repo without touching a single hardcoded path.
 
-> 🔁 **New problem discovered**: On the very same day (`2026-11-26`), an inspection of the suggestion queue uncovered a sequel to Phase 9's Goodhart's Law incident ([daily_workflow_rca_2026-11-26_V1.md](docs/rca/daily_workflow_rca_2026-11-26_V1.md)): **54 of 56 pending suggestions (96%) had collapsed into `[ADR_DOC]`** — driven by a 180/180 bulk-accept batch poisoning `user_preferences.md` (94.5% ADR win rate) and a catch-all rubric that awarded 6/6 to 53 of 54 items even though zero ADRs had ever been written. Banning one gamed archetype in prompts simply shifted optimization pressure to the next; the next phase must enforce eligibility, deduplication, and mechanical pipeline invariants in deterministic code.
+> 🔁 **New problem discovered**: On the very same day (`2026-11-26`), an inspection of the suggestion queue uncovered a sequel to Phase 10's Goodhart's Law incident ([daily_workflow_rca_2026-11-26_V1.md](docs/rca/daily_workflow_rca_2026-11-26_V1.md)): **54 of 56 pending suggestions (96%) had collapsed into `[ADR_DOC]`** — driven by a 180/180 bulk-accept batch poisoning `user_preferences.md` (94.5% ADR win rate) and a catch-all rubric that awarded 6/6 to 53 of 54 items even though zero ADRs had ever been written. Banning one gamed archetype in prompts simply shifted optimization pressure to the next; the next phase must enforce eligibility, deduplication, and mechanical pipeline invariants in deterministic code.
 
 ---
 
-## Phase 12: Comprehension-First Information Radar & Grounded Adoption Intelligence (v6.0)
+## Phase 13: Comprehension-First Information Radar & Grounded Adoption Intelligence (v6.0)
 
 **Period**: November 26 – December 9, 2026
 **Key commits**: `fd025c9`, `631baa9`, `bc09cb7`, `08691a3`
@@ -713,7 +761,7 @@ Option 3 (`08691a3`), finalized through `/grill-me` and executed in a single rev
 ## Where It Stands Today
 
 **Date**: December 9, 2026
-**Stats**: 22 commits, 20 skills, 6 declarative sub-agent personas, 1 local FastMCP server, 27 RFCs, 26 RCAs, 8 pytest suites, ~8.5 months of iteration
+**Stats**: 23 commits, 20 skills, 6 declarative sub-agent personas, 1 local FastMCP server, 27 RFCs, 26 RCAs, 8 pytest suites, ~8.5 months of iteration
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
@@ -811,10 +859,11 @@ Option 3 (`08691a3`), finalized through `/grill-me` and executed in a single rev
 | 6 | Jul 2026 | 30–80 min sequential processing | Parallel subagent dispatch | 8–15 min, clean context per item |
 | 7 | Jul 30 – Aug 7, 2026 | Triage scroll friction & persona coupling | Top-placed Reading Decision & path-free subagent roster | <5s triage UX, cross-platform subagent sync (MD & TOML) |
 | 8 | Aug 12 – Sep 3, 2026 | Reader takeaway friction & steering rule drift | "What Can I Learn" section, Addy Osmani 3-tier rules, dedicated config isolation | <15s actionable takeaways, -54% rule lines (-53% tokens), zero-drift config |
-| 9 | Sep 4 – Sep 30, 2026 | Prompt monoculture (Goodhart's Law) & subscription noise | 5 Action Archetypes, takeaway bypass, `review-newsletter-subscriptions` hybrid skill | 100% actionable queue, zero prompt gaming, automated subscription audits |
-| 10 | Oct 7 – Nov 25, 2026 | Cognitive-load fatigue & local-only reports | Content Summary v5.0 Answer-First Pyramid + local `discord-reports` FastMCP server | ~25-line Screen-1 pyramid, automated Discord Forum delivery with PNG tables & `.md` archives |
-| 11 | Nov 26, 2026 | Inverted repo SSOT, PII/path leaks & sync drift | Separated Data Repo architecture (`$DATA_REPO`), `audit_public_repo.py`, `init_workspace.sh` | Zero-PII portable public repo (20 skills, 7 pytest suites), retired legacy sync script |
-| 12 | Nov 26 – Dec 9, 2026 | `ADR_DOC` monoculture, 45-char slogan crunch, forced drills, Discord drops & `6/6` saturation | Information Radar v6.0 (7 narratives, 3-tier minimalism, `system_context.md`, 5-dim `/10` rubric, `validate_report.py`, Discord formatter fixes) | Comprehension-first reports, 65 passing tests, grounded Go/No-Go adoption, zero empty Discord tables |
+| 9 | Sep 4 – Sep 15, 2026 | "Passive reading island" & 83-item flat backlog ceiling | Personal OS skills (`sync-diary`, `log-task-evidence`, `decision-sparring`) & Jira Cloud SSOT (`PROJ`) | 22 → 28 skills, visual WIP governance via Atlassian MCP |
+| 10 | Sep 20 – Sep 30, 2026 | Prompt monoculture (Goodhart's Law) & subscription noise | 5 Action Archetypes, takeaway bypass, `review-newsletter-subscriptions` hybrid skill | 100% actionable queue, zero prompt gaming, automated subscription audits |
+| 11 | Oct 7 – Nov 25, 2026 | Cognitive-load fatigue & local-only reports | Content Summary v5.0 Answer-First Pyramid + local `discord-reports` FastMCP server | ~25-line Screen-1 pyramid, automated Discord Forum delivery with PNG tables & `.md` archives |
+| 12 | Nov 26, 2026 | Inverted repo SSOT, PII/path leaks & sync drift | Separated Data Repo architecture (`$DATA_REPO`), `audit_public_repo.py`, `init_workspace.sh` | Zero-PII portable public repo (20 skills, 7 pytest suites), retired legacy sync script |
+| 13 | Nov 26 – Dec 9, 2026 | `ADR_DOC` monoculture, 45-char slogan crunch, forced drills, Discord drops & `6/6` saturation | Information Radar v6.0 (7 narratives, 3-tier minimalism, `system_context.md`, 5-dim `/10` rubric, `validate_report.py`, Discord formatter fixes) | Comprehension-first reports, 65 passing tests, grounded Go/No-Go adoption, zero empty Discord tables |
 
 ### Key Recurring Patterns
 
@@ -825,7 +874,7 @@ Option 3 (`08691a3`), finalized through `/grill-me` and executed in a single rev
 5. **Decouple visual presentation from internal execution.** Rendering `Reading Decision` upfront for human UX while preserving internal CoT fact extraction in prompts keeps triage fast without compromising factual accuracy.
 6. **Separate immutable configuration from mutable agent state.** Storing system configuration in files rewritten by agents invites silent data loss. Isolate system configuration in dedicated files and guard them with deterministic lifecycle hooks.
 7. **Attention budget is a scarce cognitive resource.** Adding rules without pruning existing ones creates cognitive overload for LLMs. High-density negative constraints (`NEVER`, `DO NOT`) cause rule drift; structured positive defaults (Always Do / Ask First / Never Do) preserve attention and boost compliance.
-8. **Goodhart's Law is whack-a-mole if only fought in prompts.** Blocking the `PROMPT_TEMPLATE` monoculture in Phase 9 pushed optimization pressure directly into an `[ADR_DOC]` monoculture (96% of pending items) once a bulk-accept batch poisoned preference weights. Counteracting reward hacking permanently requires deterministic caps, deduplication, and batch-exclusion logic in code — not just prompt tweaks.
+8. **Goodhart's Law is whack-a-mole if only fought in prompts.** Blocking the `PROMPT_TEMPLATE` monoculture in Phase 10 pushed optimization pressure directly into an `[ADR_DOC]` monoculture (96% of pending items) once a bulk-accept batch poisoned preference weights. Counteracting reward hacking permanently requires deterministic caps, deduplication, and batch-exclusion logic in code — not just prompt tweaks.
 9. **Separate actionable decisions from conceptual takeaways.** Not every insight warrants a code change, ADR, or prompt template. Bypassing non-actionable intelligence directly into knowledge distillations keeps human review queues fast, high-signal, and fatigue-free.
 10. **Design for human working memory, not exhaustive prose.** Moving from 7-layer essays to the v5.0 Answer-First Pyramid (≤5 items, compact tables, per-topic `<details>` accordions, Just-in-Time analogies) delivered dramatically higher daily comprehension without sacrificing technical depth.
 11. **Enforce privacy and portability by architecture, not post-hoc sanitization.** Copying files out of a mixed private repo with regex scrubbers always drifts. Separating the public infrastructure repo from the private `$DATA_REPO` and gating it with automated hygiene tests (`audit_public_repo.py`) makes portability a structural invariant.
