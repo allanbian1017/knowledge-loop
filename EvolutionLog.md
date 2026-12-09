@@ -659,10 +659,61 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 
 ---
 
+## Phase 12: Comprehension-First Information Radar & Grounded Adoption Intelligence (v6.0)
+
+**Period**: November 26 – December 9, 2026
+**Key commits**: `fd025c9`, `631baa9`, `bc09cb7`, `08691a3`
+**Key RCAs**: [daily_workflow_rca_2026-11-26_V1.md](docs/rca/daily_workflow_rca_2026-11-26_V1.md), [content_summary_rca_2026-12-03_V1.md](docs/rca/content_summary_rca_2026-12-03_V1.md), [daily_workflow_rca_2026-12-09_V1.md](docs/rca/daily_workflow_rca_2026-12-09_V1.md)
+**Key Plan**: [information-radar-v6-adoption-intelligence-plan.md](docs/plan/information-radar-v6-adoption-intelligence-plan.md)
+
+### 🔍 Problem
+
+Fixing the `ADR_DOC` monoculture and v5.0 scan fatigue exposed a deeper truth: local prompt patches inside a compression-first paradigm were hitting a hard ceiling. Three rapid iterations between November 26 and December 9 revealed how those patches cascaded into new failure modes:
+
+1. **Tightening `ADR_DOC` created passive-report fallout (`2026-11-26` → `2026-12-03`)**: After landing per-item archetype priority (`fd025c9`, `ADR-0012`) so `ADR_DOC` required a named in-repo decision and `TAKEAWAY_ONLY` was discarded, workers conflated the strict backlog queue with report-level `⚡ 下一步` — defaulting **>85% of reports** (including ~81% of `★★★★☆` articles) to `"純觀念吸收，無需待辦"`. Patching this with `ADR-0013` (`631baa9`) forced 4–5★ reports into study drills (`"花 5 分鐘口述…存入系統設計筆記"`).
+2. **Character micro-caps starved problem context (`2026-12-03`)**: Auditing real v5.0 reports ([content_summary_rca_2026-12-03_V1.md](docs/rca/content_summary_rca_2026-12-03_V1.md)) showed that `≤45 char` headline caps and `1-sentence` accordion limits squeezed engineering problems into 2–4 character labels (`易塞車`) and leaked solution jargon before the failure was explained. Upgrading to **v5.3 Problem-First Answer Pyramid** (`bc09cb7`, `ADR-0014`) helped technical deep dives, yet still left the core architecture strained.
+3. **Forensic audit exposed six systemic P1–P6 defects (`2026-12-09`)**: A comprehensive audit of **2,411 historical `.md` reports, 102 v5.3 reports, 958 reviewed suggestions, and `mcp_servers/discord_reports/formatter.py`** ([daily_workflow_rca_2026-12-09_V1.md](docs/rca/daily_workflow_rca_2026-12-09_V1.md)) confirmed:
+   - **P1/P2 Slogan Compression & Discord Truncation**: The `≤45 char` cap clustered conclusions at median **41 chars**, `≤10–12 char` analogy limits induced awkward coined metaphors, and `formatter.py` silently dropped `## 🎯 先看懂背景` on **47/47** single-topic deep dives while stripping nested bullet indentation via `line.strip()`.
+   - **P3/P4 Forced Mold & 3× Redundancy**: News, policy updates, and promo emails were forced into `卡在哪 → 怎麼解`; `💡 核心重點`, `📊 一張表看懂`, and `🔍 深入解構` mirrored the same 5 points three times (median **4,909 chars**); and `formatter.py` emitted bare empty `## 📊 一張表看懂` headings whenever Pillow attached `overview_table.png`.
+   - **P5/P6 Generic Study Drills & `6/6` Rubric Saturation**: **65.7% (67/102)** of v5.3 `⚡ 下一步` entries were oral-recall drills or generic When-Then reminders (only **10.8%** targeted real systems). Meanwhile, adoption relied on a 7-month-stale 9-line `goals.md`, and **97.1% (538/554)** of passed suggestions scored `6/6` yet suffered a **32.0% human rejection rate**.
+
+### 🛤️ Options
+
+1. **Option A: Prompt-Only Tweaks** — Adjust wording inside `summarise.md` without touching headings, `formatter.py`, or `rubric.md`. *Rejected*: cannot fix dropped Discord background sections, bare `📊` headings, 3× structural mirroring, or `6/6` rubric saturation.
+2. **Option C + Always-On LLM Critic & Vector DB** — Add a separate second LLM adoption pass for every report, an always-on LLM quality critic, and a vector store for context retrieval. *Rejected*: +40–80% token cost and extra latency on low-signal 1–3★ items with unnecessary infrastructure overhead.
+3. **Option B + Lightweight Option E + Deterministic Option D (Smallest Coherent Package)** — Invert the summarization priority hierarchy to comprehension-first (`v6.0`) and fix `formatter.py`, ground adoption in a lean file-backed `$DATA_REPO/data/system_context.md` paired with a 5-dimension `/10` rubric, and enforce objective structural invariants via a `$0`-token validator (`scripts/validate_report.py`).
+
+### ⚖️ Decision
+
+Option 3 (`08691a3`), finalized through `/grill-me` and executed in a single reversible pass ([information-radar-v6-adoption-intelligence-plan.md](docs/plan/information-radar-v6-adoption-intelligence-plan.md)):
+
+- **Comprehension-First Schema (`content-summary` v6.0 `ADR-0015`, superseding `ADR-0009`, `ADR-0013`, `ADR-0014`) & `daily-distiller` v3.0 (`ADR-0004`)**:
+  - Inverted priority to `Semantic clarity > Causal completeness > Source fidelity and information value > Information density > Brevity`, removing `≤45 char`, `≤10–12 char`, and `≤25 char/cell` micro-caps.
+  - Replaced `🎯 一句話結論` + `🎯 先看懂背景` with a 2–4+ sentence `## 🎯 30 秒理解`, introduced 7 source-adaptive narratives, unified multi-story newsletters under the same schema, added Section 12 untrusted-data prompt-injection guardrails, and enforced **3-Tier Adaptive Value Minimalism** (Full 9-section schema for 4–5/5; compact without `📊`/`🔍` for 3/5 or short news; 1-line `SKIP` card for 1–2/5).
+  - Stripped duplicated v5.3 micro-caps from all 4 worker personas so `.agents/agents/*` stay DRY and synced to `.claude/` and `.codex/`.
+- **2-Axis Adoption Intelligence & 5-Dimension `/10` Rubric (`rubric-grader` v2.0 `ADR-0003`, `review-suggestions` v2.1)**:
+  - Retired `ADR-0013` oral/note drills and `TAKEAWAY_ONLY`; staged JSON only for `ADOPT_NOW` and `EXPERIMENT` items paired with the 4 actionable archetypes (`JIRA_BACKLOG`, `ADR_DOC`, `PROMPT_TEMPLATE`, `TEST_FIXTURE`), requiring a concrete binary **Go / No-Go criterion** in `驗證方式` on every `EXPERIMENT`.
+  - Created `examples/data/system_context.example.md` (`<60` lines, with >90-day staleness disclosure) so `ai_analysis.md` grounds `🧭 對我的意義` and `⚡ Adoption Intelligence` in real systems and already-adopted capabilities.
+  - Activated **Adoption Grounding (`S`, 0–2)** and **Novelty & Non-Redundancy (`N`, 0–2)** in `rubric.md` (pass `≥ 7/10` with `A ≥ 1, S ≥ 1`) plus a hard-veto against passive learning/note-taking drills disguised as adoption.
+- **Discord Formatter v6.0 & Dual-Format Compatibility (`mcp_servers/discord_reports/formatter.py`)**:
+  - Parsed v6.0 native headings alongside legacy v5.x reports (`🎯 先看懂背景` included), preserved `###` subsections and nested bullet indentation, and eliminated bare empty `## 📊 一張表看懂` headings.
+- **Deterministic Structural QA (`scripts/validate_report.py`) & GWT Skill Evals**:
+  - Built a `$0`-token validator checking only 100% objective structural invariants (value-tier sections, non-empty `📊`/`🔍`, valid enums, 8 adoption fields on `ADOPT_NOW`/`EXPERIMENT`, zero template placeholders — zero brittle prose regexes), wired fail-soft into `daily-workflow` Step 4 (`ADR-0006`).
+  - Added Given–When–Then `evals/evals.json` suites (`content-summary`, `daily-distiller`) and 6 sanitized real examples in `examples/reports_v6/`.
+
+### 📊 Result
+
+- **All automated gates green**: `6/6` subagent personas synced across `.agents/`, `.claude/`, and `.codex/`; `5/5` modified skills validated; `65` tests passing across `8` pytest suites (`tests/test_validate_report.py` included); `5/5` `examples/reports_v6/` validated; `0` violations on `scripts/audit_public_repo.py`.
+- **Structural & comprehension shift**: First-pass comprehension no longer relies on decoding 45-char slogans or forced problem-solution framing on news; Discord Forum previews preserve context, indentation, and non-empty tables; `6/6` rubric saturation is broken by `/10` grounded scoring; and non-actionable 4–5★ articles cleanly resolve to `SAVE_FOR_LATER` or `AWARENESS_ONLY` without manufactured homework.
+
+> 🔁 **New problem discovered**: Structural report QA (`scripts/validate_report.py`) currently runs in fail-soft warning mode without a completed 16-sample A/B human acceptance benchmark, upstream media extraction (`yt2doc` audio-only transcription and text-only web/newsletter parsers) still misses visual slide charts, and mechanical pipeline CLIs (`suggestion_ops.py` deterministic dedup/caps and bulk-batch preference exclusion) remain open.
+
+---
+
 ## Where It Stands Today
 
-**Date**: November 26, 2026
-**Stats**: 16 commits, 20 skills, 6 declarative sub-agent personas, 1 local FastMCP server, 27 RFCs, 24 RCAs, ~8 months of iteration
+**Date**: December 9, 2026
+**Stats**: 22 commits, 20 skills, 6 declarative sub-agent personas, 1 local FastMCP server, 27 RFCs, 26 RCAs, 8 pytest suites, ~8.5 months of iteration
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
@@ -671,9 +722,9 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 │  ┌────────────────────────────────────┐   ┌───────────────────────────────────┐  │
 │  │  knowledge-loop (Public Repo)      │   │  $DATA_REPO (Private Data Repo)   │  │
 │  │  • AGENTS.md (3-Tier Rules)        │◄──┤  • data/lang_preferences.md       │  │
-│  │  • 20 Skills + 6 Synced Personas   │   │  • data/goals.md & user_prefs.md  │  │
+│  │  • 20 Skills + 6 Synced Personas   │   │  • data/system_context.md & goals │  │
 │  │  • Lifecycle Guard Hooks           ├──►│  • data/suggestions_*.md          │  │
-│  │  • scripts/audit_public_repo.py    │   │  • reports/<Type>_YYYY_MM_DD/     │  │
+│  │  • validate_report.py + audit      │   │  • reports/<Type>_YYYY_MM_DD/     │  │
 │  │  • workspace.local.env (gitignored)│   │  • data/discord_delivery_log.json │  │
 │  └────────────────────────────────────┘   └───────────────────────────────────┘  │
 └────────────────────────────────────────┬─────────────────────────────────────────┘
@@ -691,7 +742,7 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 │  │               daily-workflow (Orchestrator)              │                    │
 │  │  • Discover & classify tasks by URL type                 │                    │
 │  │  • Dispatch path-free subagent personas by logical name  │                    │
-│  │  • Sync barrier → grade → distill → Discord → review     │                    │
+│  │  • Sync barrier → validate → grade → distill → Discord   │                    │
 │  └──────┬────────────┬──────────────────┬─────────────┬─────┘                    │
 │         │            │                  │             │                          │
 │         ▼            ▼                  ▼             ▼                          │
@@ -703,35 +754,35 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 │        └─────────────┴────────┬────────┴────────────┘                            │
 │                               ▼                                                  │
 │                    ┌────────────────────────┐                                    │
-│                    │  content-summary v5.0  │  (shared analysis pipeline)        │
-│                    │  • Answer-First Line 1 │  (🎯 Conclusion + ⚡ Next Action)   │
-│                    │  • 1-Screen Skim       │  (💡 Takeaways + 📊 ≤5-Row Table)  │
-│                    │  • Per-Topic <details> │  (🔍 ≤3 bullets + JiT Analogies)   │
-│                    │  • 5 Action Archetypes │  (Jira, ADR, Prompt, Test, Take.)  │
+│                    │  content-summary v6.0  │  (Information Radar pipeline)      │
+│                    │  • 30s Understanding   │  (🎯 2–4 sentences + 3-Tier Depth) │
+│                    │  • 7 Adaptive Narratives│ (💡 non-overlapping insights)     │
+│                    │  • Grounded Relevance  │  (🧭 system_context.md + 📚 Curation)│
+│                    │  • 2-Axis Adoption     │  (⚡ Verdict × 4 Action Archetypes) │
 │                    └──────────┬─────────────┘                                    │
 │                               │                                                  │
 │              ┌────────────────┴────────────────┐                                 │
-│              ▼ [TAKEAWAY_ONLY]                 ▼ [Actionable Archetypes]         │
+│              ▼ [SAVE / AWARENESS / SKIP]       ▼ [ADOPT_NOW / EXPERIMENT]        │
 │    ┌──────────────────┐               ┌──────────────────┐                       │
-│    │  Bypass Queue    │               │  rubric_grader   │                       │
-│    │  • suggestions_  │               │  • Archetype-Fit │                       │
-│    │    filtered.md   │               │  • Anti-Gaming   │                       │
+│    │  Report Only     │               │ rubric_grader v2 │  (5-Dim /10 + Vetoes) │
+│    │  (Bypass Queue)  │               │ • S: Grounding   │  • N: Novelty         │
 │    └────────┬─────────┘               └────────┬─────────┘                       │
-│             │                                  ▼ [Score >= 4/6]                  │
+│             │                                  ▼ [Score >= 7/10, A>=1, S>=1]     │
 │             │                         ┌──────────────────┐                       │
 │             │                         │ suggestions_     │                       │
 │             │                         │ pending.md       │                       │
 │             │                         └────────┬─────────┘                       │
 │             ▼                                  ▼                                 │
 │    ┌──────────────────┐               ┌──────────────────┐                       │
-│    │distiller_reviewer│  (v2.0 Pyra.) │review-suggestions│                       │
-│    └────────┬─────────┘               │• Jira Cloud MCP  │                       │
+│    │distiller_reviewer│  (v3.0 Radar) │review-suggestions│  (v2.1 + Go/No-Go)    │
+│    │+ validate_report │               │• system_context  │                       │
+│    └────────┬─────────┘               │  feedback hook   │                       │
 │             │                         └──────────────────┘                       │
 │             ▼ [Step 6 — Automatic Fail-Soft Delivery]                            │
 │    ┌─────────────────────────────────────────────────────┐                       │
 │    │  deliver-discord-reports → discord-reports FastMCP  │                       │
-│    │  • Forum per-report threads + top-pinned Digest     │                       │
-│    │  • Dark-mode PNG tables + verbatim .md attachments  │                       │
+│    │  • v6.0 progressive split + v5.x backward compat    │                       │
+│    │  • Preserved context, indentation & non-empty tables│                       │
 │    │  • SHA-256 idempotency ledger & token redaction     │                       │
 │    └─────────────────────────────────────────────────────┘                       │
 └────────────────────────────────────────┬─────────────────────────────────────────┘
@@ -763,6 +814,7 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 | 9 | Sep 4 – Sep 30, 2026 | Prompt monoculture (Goodhart's Law) & subscription noise | 5 Action Archetypes, takeaway bypass, `review-newsletter-subscriptions` hybrid skill | 100% actionable queue, zero prompt gaming, automated subscription audits |
 | 10 | Oct 7 – Nov 25, 2026 | Cognitive-load fatigue & local-only reports | Content Summary v5.0 Answer-First Pyramid + local `discord-reports` FastMCP server | ~25-line Screen-1 pyramid, automated Discord Forum delivery with PNG tables & `.md` archives |
 | 11 | Nov 26, 2026 | Inverted repo SSOT, PII/path leaks & sync drift | Separated Data Repo architecture (`$DATA_REPO`), `audit_public_repo.py`, `init_workspace.sh` | Zero-PII portable public repo (20 skills, 7 pytest suites), retired legacy sync script |
+| 12 | Nov 26 – Dec 9, 2026 | `ADR_DOC` monoculture, 45-char slogan crunch, forced drills, Discord drops & `6/6` saturation | Information Radar v6.0 (7 narratives, 3-tier minimalism, `system_context.md`, 5-dim `/10` rubric, `validate_report.py`, Discord formatter fixes) | Comprehension-first reports, 65 passing tests, grounded Go/No-Go adoption, zero empty Discord tables |
 
 ### Key Recurring Patterns
 
@@ -777,6 +829,7 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 9. **Separate actionable decisions from conceptual takeaways.** Not every insight warrants a code change, ADR, or prompt template. Bypassing non-actionable intelligence directly into knowledge distillations keeps human review queues fast, high-signal, and fatigue-free.
 10. **Design for human working memory, not exhaustive prose.** Moving from 7-layer essays to the v5.0 Answer-First Pyramid (≤5 items, compact tables, per-topic `<details>` accordions, Just-in-Time analogies) delivered dramatically higher daily comprehension without sacrificing technical depth.
 11. **Enforce privacy and portability by architecture, not post-hoc sanitization.** Copying files out of a mixed private repo with regex scrubbers always drifts. Separating the public infrastructure repo from the private `$DATA_REPO` and gating it with automated hygiene tests (`audit_public_repo.py`) makes portability a structural invariant.
+12. **Character micro-caps optimize visual compactness at the cost of comprehension.** Enforcing `≤45 char` conclusions and `≤10–12 char` metaphors across v5.0–v5.3 forced dense slogans and unnatural coinages; inverting the priority to semantic clarity and causal completeness — backed by `$0` structural validation rather than regex prose policing — keeps reports both scannable and understandable on first read.
 
 ---
 
@@ -784,17 +837,17 @@ Option 4 (`92a9858`). Decoupled the system cleanly into two repositories:
 
 The current backlog and recent audits point to four high-leverage threads for the next phase:
 
-- **Dismantling the `[ADR_DOC]` Monoculture** ([RCA 2026-11-26 V1](docs/rca/daily_workflow_rca_2026-11-26_V1.md)): Restrict `ADR_DOC` eligibility to genuine in-repo architectural decisions, enforce deterministic deduplication and daily caps, exclude bulk rubber-stamp review batches from preference learning, and triage the 54 pending ADR items.
-- **Deterministic Execution Utilities (`scripts/content_pipeline/`)** ([Audit 2026-11-20](docs/daily_workflow_deterministic_audit_2026-11-20.md)): Move mechanical discovery, MIME/HTML cleaning, schema validation, and preference arithmetic out of LLM turns into focused Python CLIs to cut an estimated 33–48% of daily uncached tokens and 6–11 minutes of wall-clock latency.
-- **Newsletter Subscription Rubric Grader Implementation** ([RFC](docs/rfc/newsletter-subscription-rubric.md)): Implement the 5-dimension rubric ($RR, AR, HR, UQ, VC$) in `analyze_subscriptions.py` and `review-newsletter-subscriptions` to automate monthly inbox pruning.
-- **LLM-as-a-Judge Evaluation & Smart Fallback Routing** ([Evals RFC](docs/rfc/daily-workflow-evals.md), [Routing RFC](docs/rfc/smart-fallback-routing.md)): Build the regression benchmark suite for sub-agent performance and a persistent domain routing table to skip known-blocking websites instead of retrying every run.
+- **16-Sample v6.0 A/B Human Evaluation & Validator Promotion** ([RCA 2026-12-09 V1](docs/rca/daily_workflow_rca_2026-12-09_V1.md), [Plan](docs/plan/information-radar-v6-adoption-intelligence-plan.md)): Execute the controlled 16-sample side-by-side evaluation (targeting ≥85% across the 7 human acceptance criteria) and decide whether to promote `scripts/validate_report.py` from fail-soft warnings to a hard quality gate.
+- **Deterministic Execution Utilities (`scripts/content_pipeline/`) & `ADR_DOC` Code Guards** ([Audit 2026-11-20](docs/daily_workflow_deterministic_audit_2026-11-20.md), [RCA 2026-11-26 V1](docs/rca/daily_workflow_rca_2026-11-26_V1.md)): Implement `suggestion_ops.py` (deterministic deduplication, daily caps, and bulk-batch preference exclusion) alongside mechanical discovery/cleaning CLIs to cut uncached tokens and latency.
+- **Upstream Visual Capture for YouTube & Newsletters** ([RCA 2026-12-09 V1](docs/rca/daily_workflow_rca_2026-12-09_V1.md)): Address slide/chart benchmark omissions in audio-only `yt2doc` transcriptions and text-only newsletter/web extraction.
+- **Newsletter Subscription Rubric Grader & Smart Fallback Routing** ([Subscription Rubric RFC](docs/rfc/newsletter-subscription-rubric.md), [Routing RFC](docs/rfc/smart-fallback-routing.md)): Implement the 5-dimension subscription rubric ($RR, AR, HR, UQ, VC$) in `analyze_subscriptions.py` and add a persistent domain routing table to skip known-blocking websites.
 
 ---
 
-Eight months ago, I wanted an AI agent to summarize my newsletters.
+Eight and a half months ago, I wanted an AI agent to summarize my newsletters.
 Today, I have something much more valuable: a portable, open-source content intelligence system that protects my attention budget and evolves alongside my workflow.
 
 The biggest evolution was not the workflow itself — it was learning how to design a system that evolves with me.
 
-*Last updated: November 26, 2026*
+*Last updated: December 9, 2026*
 
