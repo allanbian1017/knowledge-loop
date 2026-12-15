@@ -44,8 +44,10 @@ Step 3 → Dispatch all subagents in parallel (fire-and-forget using dispatch_sp
 Step 4 → Sync barrier (30-min global timeout) & merge suggestion files → main log
 Step 5 → daily-distiller
 Step 6 → deliver-discord-reports (fail-soft Discord Forum digest + .md attachments)
-Step 7 → review-suggestions
-Step 8 → Final summary output
+Step 7 → commit_daily_outputs.py --phase reports (fail-soft local scoped git commit)
+Step 8 → review-suggestions
+Step 9 → commit_daily_outputs.py --phase review (fail-soft local scoped git commit)
+Step 10 → Final summary output
 ```
 ```
 
@@ -120,14 +122,20 @@ data/
 ## Architecture Decision Records (ADRs)
 
 ### ADR-0001: Fail-Soft Post-Distillation Discord Delivery Before Suggestion Review
-- **Context**: `daily-workflow` generates local Markdown reports (`$DATA_REPO/reports/distillations/` + `$DATA_REPO/reports/<Type>_YYYY_MM_DD/`). Step 7 (`review-suggestions`) is interactive and waits for user input.
-- **Decision**: Place `deliver-discord-reports` as automatic Step 6 immediately after `daily-distiller` (Step 5) and before interactive `review-suggestions` (Step 7), configured as strictly fail-soft so Discord outages or unconfigured webhooks never block suggestion review or lose local reports.
+- **Context**: `daily-workflow` generates local Markdown reports (`$DATA_REPO/reports/distillations/` + `$DATA_REPO/reports/<Type>_YYYY_MM_DD/`). Step 8 (`review-suggestions`) is interactive and waits for user input.
+- **Decision**: Place `deliver-discord-reports` as automatic Step 6 immediately after `daily-distiller` (Step 5) and before interactive `review-suggestions` (Step 8), configured as strictly fail-soft so Discord outages or unconfigured webhooks never block suggestion review or lose local reports.
 - **Consequences**: Reports appear in Discord as soon as distillation completes without waiting for interactive review, while the pipeline remains resilient when run offline or without Discord configured.
+
+### ADR-0007: Two-Phase Local-Only Scoped Auto-Commit for `$DATA_REPO` (2026-12-15)
+- **Context**: `daily-workflow` produces new files under `$DATA_REPO/reports/` and updates suggestion queues/preferences in `$DATA_REPO/data/`, requiring manual `git commit` afterwards. Interactive Step 8 (`review-suggestions`) may also be deferred or aborted mid-review.
+- **Decision**: Add deterministic `scripts/commit_daily_outputs.py` at two fail-soft checkpoints: Step 7 (`--phase reports` after Step 6 Discord delivery) and Step 9 (`--phase review` after Step 8 interactive review). Commits are strictly local (never `git push`), scoped exclusively to `reports/` and 6 suggestion/calibration files (`data/suggestions_pending.md`, `data/suggestions_filtered.md`, `data/suggestions_reviewed.md`, `data/user_preferences.md`, `data/rubric_blocklist.md`, `data/system_context.md`), and preserve any unrelated staged or dirty files in `$DATA_REPO`.
+- **Consequences**: Generated reports are safely checkpointed even if suggestion review is deferred, review edits get their own clean commit when modified (or a zero-noise `no_changes` skip), and unrelated work in `$DATA_REPO` is never swept into daily commits.
 
 ## Changelog
 
 | Version | Date | Change Summary |
 |---|---|---|
+| v3.4.0 | 2026-12-15 | Added two-phase fail-soft local scoped git auto-commit via `scripts/commit_daily_outputs.py`: **Step 7** (`--phase reports`) after Discord delivery and **Step 9** (`--phase review`) after **Step 8 (`Review Suggestions`)**, shifting `Final Summary` to **Step 10** and adding `Git commit (reports):` / `Git commit (review):` lines to `dispatch_spec.md`. |
 | v3.3.0 | 2026-11-25 | Switched Step 6 `per_report` delivery to Option C (pure native Discord Markdown with zero `.md` attachments by default, converted Mermaid flows, and 2-line subtext table cards). |
 | v3.2.0 | 2026-11-25 | Switched Step 6 default Discord delivery mode from `digest` to `per_report` so each individual report gets its own rendered Forum post (+ `.md` attachment) beneath the top Daily Knowledge Distillation post. |
 | v3.1.0 | 2026-11-25 | Added automatic fail-soft **Step 6 — Deliver to Discord** (`deliver-discord-reports` / `discord-reports` MCP) after `daily-distiller`, shifted `review-suggestions` to Step 7 and `Final Summary` to Step 8, and added `Discord delivery:` status line to `dispatch_spec.md`. |

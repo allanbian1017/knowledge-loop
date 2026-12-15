@@ -810,8 +810,8 @@ def test_skills_workflow_gitignore_and_user_guide() -> None:
     dw_skill = (REPO_ROOT / ".agents" / "skills" / "daily-workflow" / "SKILL.md").read_text(encoding="utf-8")
     assert "Step 6 — Deliver to Discord" in dw_skill
     assert "Fail-Soft" in dw_skill or "fail-soft" in dw_skill
-    assert "Step 7 — Review Suggestions" in dw_skill
-    assert "Step 8 — Final Summary" in dw_skill
+    assert "Step 8 — Review Suggestions" in dw_skill
+    assert "Step 10 — Final Summary" in dw_skill
 
     dispatch_spec = (
         REPO_ROOT / ".agents" / "skills" / "daily-workflow" / "references" / "dispatch_spec.md"
