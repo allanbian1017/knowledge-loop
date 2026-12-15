@@ -196,7 +196,7 @@ Ask the agent:
 This calls `discord_send_report_file(...)` and validates that the path resides strictly inside `reports/`.
 
 ### Step 5: Automatic Execution in `daily-workflow`
-When you run `"run my daily workflow"`, **Step 6 (`deliver-discord-reports`)** runs automatically right after `daily-distiller` (Step 5) and before interactive `review-suggestions` (Step 7). It is **fail-soft**: if Discord is unreachable or unconfigured, `daily-workflow` logs the warning in Step 8 Final Summary and continues normally.
+When you run `"run my daily workflow"`, **Step 6 (`deliver-discord-reports`)** runs automatically right after `daily-distiller` (Step 5) and before Step 7 (reports auto-commit) and interactive `review-suggestions` (Step 8). It is **fail-soft**: if Discord is unreachable or unconfigured, `daily-workflow` logs the warning in Step 10 Final Summary and continues normally.
 
 ### Delivery Modes Comparison
 

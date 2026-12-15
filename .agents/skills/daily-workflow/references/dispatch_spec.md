@@ -108,5 +108,7 @@ Skipped Z task(s) (no URL found).
 Suggestions merged: <count> pending → $DATA_REPO/data/suggestions_pending.md
 Distillation complete.
 Discord delivery: ✅ Sent (<mode>, thread <thread_id>, <N> files) | ⏭️ Skipped (already sent) | ⚠️ FAILED (<reason>)
+Git commit (reports): ✅ Committed (<short_sha>, <N> files) | ⏭️ Skipped (<reason>) | ⚠️ FAILED (<reason>)
 Suggestions reviewed.
+Git commit (review): ✅ Committed (<short_sha>, <N> files) | ⏭️ Skipped (<reason>) | ⚠️ FAILED (<reason>)
 ```

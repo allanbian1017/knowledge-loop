@@ -1,7 +1,7 @@
 ---
 name: daily-workflow
-description: "Chains the full content intelligence pipeline in optimal order: discover Delegate tasks, dispatch all content items as parallel full-lifecycle subagents, collect results, merge suggestions, run daily distillation, deliver reports to Discord (fail-soft), review suggestions. Use when the user says 'run my daily workflow', 'run daily', 'start my daily routine', or any request to run all content processing tasks in sequence."
-allowed-tools: Bash(gws:*, yt2doc, agent-browser:*)
+description: "Chains the full content intelligence pipeline in optimal order: discover Delegate tasks, dispatch all content items as parallel full-lifecycle subagents, collect results, merge suggestions, run daily distillation, deliver reports to Discord (fail-soft), locally commit scoped reports/suggestions in $DATA_REPO (fail-soft), review suggestions, and commit review updates. Use when the user says 'run my daily workflow', 'run daily', 'start my daily routine', or any request to run all content processing tasks in sequence."
+allowed-tools: Bash(gws:*, yt2doc, agent-browser:*, python3:*)
 ---
 
 # daily-workflow
@@ -18,7 +18,10 @@ Orchestrates the full content intelligence pipeline by discovering pending items
 ```
 [1. Discover & Classify] ──> [2. Pre-create Directories] ──> [3. Parallel Dispatch]
                                                                      │
-[8. Final Summary] <── [7. Review Suggestions] <── [6. Deliver to Discord] <── [5. Distill Knowledge] <── [4. Collect & Merge]
+[6. Deliver to Discord] <── [5. Distill Knowledge] <── [4. Collect & Merge]
+      │
+      v
+[7. Commit Reports (Fail-Soft)] ──> [8. Review Suggestions] ──> [9. Commit Review (Fail-Soft)] ──> [10. Final Summary]
 ```
 
 ---
@@ -76,7 +79,7 @@ Refer to [dispatch_spec.md](references/dispatch_spec.md) for prompt parameter te
    ```bash
    python3 scripts/validate_report.py --warn-only "$DATA_REPO/reports/Newsletter_<TODAY_US>" "$DATA_REPO/reports/Threads_<TODAY_US>" "$DATA_REPO/reports/Website_<TODAY_US>" "$DATA_REPO/reports/YouTube_<TODAY_US>"
    ```
-   Record any structural warnings for Step 8 (`Final Summary`) without blocking downstream distillation or delivery.
+   Record any structural warnings for Step 10 (`Final Summary`) without blocking downstream distillation or delivery.
 
 3. **Grade & Merge Suggestions**:
    Run subagent `rubric_grader` to score each file matching `$DATA_REPO/data/suggestions_pending/suggestion_*.json` (staged exclusively for `ADOPT_NOW` / `EXPERIMENT` items):
@@ -96,16 +99,41 @@ Invoke subagent `distiller_reviewer` (or follow `../daily-distiller/SKILL.md`) t
 
 Follow `../deliver-discord-reports/SKILL.md` and call `discord_publish_daily_reports` (`date=<TODAY>`, `mode="per_report"`, `include_source_files=False`) via the `discord-reports` MCP server.
 
-- **Fail-Soft Guarantee**: If the `discord-reports` MCP server is unavailable/unconfigured or returns `status: "error"`, record the reason for Step 8 Final Summary and continue directly to Step 7 (`Review Suggestions`) without failing the workflow.
+- **Fail-Soft Guarantee**: If the `discord-reports` MCP server is unavailable/unconfigured or returns `status: "error"`, record the reason for Step 10 Final Summary and continue directly to Step 7 (`Commit Reports & Pending Suggestions`) without failing the workflow.
 
 ---
 
-### Step 7 — Review Suggestions
+### Step 7 — Commit Reports & Pending Suggestions (Fail-Soft)
+
+Run the local scoped auto-commit helper to snapshot today's generated reports and suggestion queues in `$DATA_REPO` before interactive review:
+
+```bash
+python3 scripts/commit_daily_outputs.py --phase reports --fail-soft
+```
+
+- **Local & Scoped Only**: Commits locally in `$DATA_REPO` (never `git push`) and stages only `$DATA_REPO/reports/` and suggestion/review data files (`data/suggestions_*.md`, `data/user_preferences.md`, `data/rubric_blocklist.md`, `data/system_context.md`), preserving unrelated dirty or staged files.
+- **Fail-Soft Guarantee**: Record the output status line (`✅ Committed` / `⏭️ Skipped` / `⚠️ FAILED`) for Step 10 (`Final Summary`) and proceed directly to Step 8 (`Review Suggestions`).
+
+---
+
+### Step 8 — Review Suggestions
 
 Invoke subagent `distiller_reviewer` (or follow `../review-suggestions/SKILL.md`) to conduct interactive suggestion review and calibrate user preferences.
 
 ---
 
-### Step 8 — Final Summary
+### Step 9 — Commit Review Updates (Fail-Soft)
+
+Run the local scoped auto-commit helper to snapshot suggestion review and calibration updates (`suggestions_pending.md`, `suggestions_reviewed.md`, `user_preferences.md`, `rubric_blocklist.md`, `system_context.md`):
+
+```bash
+python3 scripts/commit_daily_outputs.py --phase review --fail-soft
+```
+
+- **Clean No-Op**: If Step 8 made no edits to scoped files (e.g., no pending suggestions or review deferred), this cleanly outputs `⏭️ Skipped (no_changes)`. Local-only and fail-soft; record the output line for Step 10 (`Final Summary`).
+
+---
+
+### Step 10 — Final Summary
 
 Print final summary adhering to the output format in [dispatch_spec.md](references/dispatch_spec.md).
