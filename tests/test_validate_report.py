@@ -232,6 +232,27 @@ def test_reader_answers_preserve_content_tables_but_normalize_metadata():
     assert any("來源" in e for e in validate_report_text(quoted))
 
 
+def test_reader_answers_limit_table_width_and_cell_length():
+    def errors(table, report=READER_ANSWERS):
+        return validate_report_text(report.replace("## 🧭", table + "\n## 🧭"))
+
+    # Names, code, links, numbers and punctuation do not use up the limit.
+    ok = "字" * 20 + "，Windows 11 `設定檔` [說明文件](https://example.com/a)"
+    assert errors(f"| 項目 | 內容 | 例子 |\n|---|---|---|\n| 甲 | {ok} | 乙 |\n") == []
+    long = errors(f"| 項目 | 內容 |\n|---|---|\n| 甲 | {'字' * 21} |\n")
+    assert len(long) == 1 and "21 Chinese characters" in long[0] and "prose" in long[0]
+    # The outer pipes are optional in Markdown.
+    assert len(errors(f"項目 | 內容\n:--|--:\n甲 | {'字' * 21}\n")) == 1
+    wide = errors("| 甲 | 乙 | 丙 | 丁 |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n")
+    assert len(wide) == 1 and "4 columns" in wide[0]
+    # Fenced examples and prose containing a pipe are not tables.
+    assert errors(f"```\n| 甲 | 乙 |\n|---|---|\n| 1 | {'字' * 30} |\n```\n") == []
+    assert errors(f"{'字' * 30} | {'字' * 30}\n") == []
+    # v6.0–v6.2 reports stay valid.
+    legacy = f"| 甲 | 乙 | 丙 | 丁 |\n|---|---|---|---|\n| 1 | 2 | 3 | {'字' * 30} |\n"
+    assert errors(legacy, VALID_COMPACT_NEWS) == []
+
+
 def test_reader_answers_must_have_score_and_clear_verdicts():
     broken = (
         READER_ANSWERS.replace("3 / 5，`goals.md`", "有，`goals.md`")

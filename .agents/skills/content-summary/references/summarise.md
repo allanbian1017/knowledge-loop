@@ -1,4 +1,4 @@
-# Content Summarisation Rules (v6.4.1 — Information Radar & Knowledge Adoption Intelligence)
+# Content Summarisation Rules (v6.5.0 — Information Radar & Knowledge Adoption Intelligence)
 
 ## 1. Role & Responsibilities
 
@@ -48,7 +48,7 @@ Optimize for **comprehension and decision-making** rather than maximum informati
 
 Let the article determine the organization, examples, level of detail and voice. Keep the draft internal. No files, external actions or suggestion staging during this pass.
 
-**Format.** Now read `output_template.md`. Move the draft's existing Markdown blocks under the required headings. Preserve wording, sequences, comparisons, examples, comparison tables, code, caveats, links and personal applications. Use `###` or deeper for the draft's own subheadings. Remove standalone horizontal rules between blocks because Discord stops reading at a line containing `---`. Keep table separators and code intact. Normalize the opening answers and source metadata. If the template was already in context, still complete the standalone draft before mapping it.
+**Format.** Now read `output_template.md`. Move the draft's existing Markdown blocks under the required headings. Preserve wording, sequences, comparisons, examples, comparison tables, code, caveats, links and personal applications. Two parts are limited: tables (Section 6) and `🧭` (Section 9.1). Use `###` or deeper for the draft's own subheadings. Remove standalone horizontal rules between blocks because Discord stops reading at a line containing `---`. Keep table separators and code intact. Normalize the opening answers and source metadata. If the template was already in context, still complete the standalone draft before mapping it.
 
 Check claims against the source and context. Correct unsupported details or mark uncertainty. Preserve a draft's decisions unless evidence, exclusions or the action rules require a change. Apply Sections 8–9 to select at most one next step and keep useful alternatives as context. Retain raw content only where the ingest skill requires it.
 
@@ -114,11 +114,18 @@ Keep the opening scannable. Consolidate duplicate decision labels there.
 - Evidence about the reader is stated in `🧭`. `⚡` builds on it and does not state it again.
 - A limit that changes how to read one number goes beside that number. `⚖️` keeps only limits on the source as a whole.
 
-Preserve the draft's layout in 💡 and 🧭, including tables alongside the explanations they support. Use `📊 一張表看懂` for a standalone comparison or `🔍 深入解構` for an independent deep dive. Preserve distinct details regardless of length.
+Preserve the draft's layout in 💡, with tables alongside the explanations they support. Use `📊 一張表看懂` for a standalone comparison or `🔍 深入解構` for an independent deep dive. Preserve distinct details regardless of length.
 
 The fixed sections take precedence over the draft layout. Convert table cells to the three answer bullets in 🎯, the adoption fields in ⚡ and the two save fields in 📚. In ⚖️ start with `- **來源**：` including the original link, dates and coverage. Follow with `- **證據限制**：` for material limitations and `- **商業脈絡**：` for relevant promotions or commercial ties, when applicable. Omit unsupported or empty bullets. Keep 🎯 and 📚 table-free. Never replace a required field or the source bullets with a table or blockquote.
 
-**Choose a table when it saves repeated reading.** Compare two or more items on shared attributes, such as service impacts, time and event, or a goal and its application. Use 💡, 🧭 or 🔍 near the relevant explanation. A comparison can also support ⚡ 驗證方式 (case and expected result) or ⚖️ 證據限制 (several studies and their limits) after the labeled field. Use a short row identifier first, prefer two or three columns, and make each row understandable on its own in a Discord embed. Replace the equivalent passage once. Keep causal explanations, sequential instructions, long caveats and single-source metadata in prose or bullets. Preserve links and qualifications. Do not force a table into every report.
+**Choose a table when it saves repeated reading.** Compare two or more items on shared attributes, such as service impacts, time and event, or a goal and its application. Use 💡, 🧭 or 🔍 near the relevant explanation. A comparison can also support ⚡ 驗證方式 (case and expected result) or ⚖️ 證據限制 (several studies and their limits) after the labeled field. Use a short row identifier first and make each row understandable on its own. Replace the equivalent passage once. Keep causal explanations, sequential instructions, long caveats and single-source metadata in prose or bullets. Preserve links and qualifications. Do not force a table into every report.
+
+**Keep tables readable on a phone.** Use at most three columns and at most 20 Chinese characters per cell. Punctuation, Latin names, numbers, code and links do not count. In English reports, aim for 12 words. `validate_report.py` checks the column and Chinese-character limits. The limit tests whether content belongs in a table. It is not a target to squeeze text into:
+
+- Write each cell as a natural phrase that a first-time reader understands. If a cell needs a cause, condition or qualification to be accurate, put that explanation in prose.
+- If most cells are too long, the content is an explanation. Use prose or bullets instead of a table.
+- The table must stand on its own. After it, add only what it does not say, such as a limit or an example worth keeping. Never repeat its rows as a list.
+- Drop minor detail, such as the specific app someone used. Keep any number, date conflict or exception that changes the conclusion.
 
 ### Adaptive Minimalism by Value Tier
 
@@ -189,7 +196,7 @@ The verdicts above judge changes to systems. A source can also be useful because
 - two entries, in the same file or different files, that pull against each other in a way the source helps explain. Check first whether the files already settle it, for example with a rule about which entry wins;
 - a second goal the source also serves, such as work on a project that doubles as interview material.
 
-Keep the draft’s concrete personal connections and relevant exclusions in `🧭 對我的意義`. A platform being supported and the reader personally choosing not to use it can both be true. Do not manufacture a conflict or add findings to fill space. If nothing connects, say so in one sentence.
+Keep the three strongest personal connections in `🧭 對我的意義`, in about 500 characters including any action. This is a guideline, so go over it rather than cut something the reader needs for a decision. Do not retell `💡` there. Mention an exclusion in one sentence, and only when the reader would probably try it. A platform being supported and the reader personally choosing not to use it can both be true. Do not manufacture a conflict or add findings to fill space. If nothing connects, say so in one sentence.
 
 **Then add at most one optional action**, following from the strongest finding. If several ideas are useful, keep alternatives as reference material without assigning tasks. A report has at most one action in total. When `⚡` holds an `ADOPT_NOW` or `EXPERIMENT` item, that is the action, so leave this one out. It must meet all of these:
 
@@ -224,6 +231,6 @@ Before finalizing, silently verify and revise any failing section:
 
 1. **Comprehension**: Can a first-time reader understand the main idea without decoding compressed slogans? Are unfamiliar terms introduced *after* plain-language context? Are causal relationships intact?
 2. **Information Quality**: Are the most valuable insights and technical distinctions preserved? Are facts separated from interpretations and limitations disclosed? Does every quoted passage match the source word for word?
-3. **Structure**: Check the required headings, three opening answers, matching action and save sections, links and provenance. Compare with the draft for lost examples, table rows, code, caveats or personal applications. Restore any accidental omissions. Check for stray dividers inside sections.
+3. **Structure**: Check the required headings, three opening answers, matching action and save sections, links and provenance. Compare with the draft for lost examples, table rows, code, caveats or personal applications. Restore accidental omissions, except detail dropped under the table and `🧭` limits. Does each table cell read as a natural phrase? Check for stray dividers inside sections.
 4. **Decision Usefulness**: Is the `1–5 / 5` score calibrated without AI-topic inflation? Do the action and save answers match actual value? Can the reader immediately decide whether to read/save the original?
 5. **Adoption Quality**: Were the source's ideas tested against all the context files, and do the findings and any personal action pass Section 9.1, including the different-reader and without-the-article tests? Is every `ADOPT_NOW` / `EXPERIMENT` grounded in real personal context, non-redundant with already-implemented capabilities, concrete, and equipped with a clear validation method (plus binary Go/No-Go criterion for `EXPERIMENT`)?

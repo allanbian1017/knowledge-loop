@@ -80,6 +80,7 @@ This skill has no trigger phrases. It has no executable procedure. If you find y
 | v6.3.0 | 2026-12-30 | Combined score, action and save decisions in three answers, shortened the main points, and made the save section conditional. The validator and Discord formatter also read earlier reports (ADR-0018). |
 | v6.4.0 | 2026-12-30 | Draft the answer before applying the report format. Preserve supplied drafts, examples, tables and personal connections. Keep one primary action and the existing delivery fields (ADR-0019). |
 | v6.4.1 | 2026-12-30 | Keep content tables in 💡 and 🧭 and normalize evidence metadata to bullets (ADR-0020). |
+| v6.5.0 | 2026-12-30 | Limit tables to three columns and 20 Chinese characters per cell, and focus 🧭 on three points. Longer explanations move to prose (ADR-0021). |
 
 ## Architecture Decisions
 
@@ -319,6 +320,18 @@ Accepted 2026-12-30. Amends ADR-0018.
 ### ADR-0020 — Preserve the content of metadata tables in fixed fields
 
 Accepted 2026-12-30. Amends ADR-0019. Two drafts of one article placed the same evidence in a table and a blockquote. Preserve flexible layouts for explanations and personal applications. Keep the three opening answers, adoption fields and save fields stable. Put provenance first in ⚖️, then material limitations and commercial context when applicable. This trades some layout flexibility for a predictable place to check source quality. A supporting comparison may follow a field, for example test cases under verification or multiple studies under evidence limits. Each row should make sense on its own in Discord. The validator checks the source bullet and keeps the opening and save fields table-free.
+
+### ADR-0021 — Keep tables short and move explanations to prose (v6.5)
+
+Accepted 2026-12-30. Amends ADR-0019 and ADR-0020.
+
+**Problem.** Discord fits about 34 Latin characters per line on a phone. In nine v6.4.1 reports, 6 of 13 tables ran past 30 lines there, and each had at least four cells over 30 characters. The reader also found it hard to match a short table with a detailed list below it.
+
+**Decision.** Allow at most three columns and 20 Chinese characters per cell. Do not count punctuation, Latin names, numbers, code or links, because shortening them can change the meaning. The table must stand on its own, and prose after it adds only what it does not say. The validator checks v6.3+ reports. Keep 🧭 to three points in about 500 characters as guidance only. 💡 has no length limit.
+
+**Known risk.** v5.3 capped cells at 25 characters, and [the 2026-12-09 RCA](../../../docs/rca/daily_workflow_rca_2026-12-09_V1.md) blamed such caps for slogan-like text (ADR-0015). Tables were then required for any multi-point report, so writers had to compress. Tables are now optional, and the rule and the error message both say to use prose instead of compressing. Remove the cap if clipped wording returns.
+
+**Verification.** Three v6.4.1 reports were revised under the new limits. Their tallest tables went from 54, 41 and 76 lines to 18, 27 and 21 in the offline Discord plan. Minor details were dropped. One new report was then drafted without limits and formatted under them. Its longest cell went from 42 to 14 Chinese characters and its table from 51 to 21 lines, while the report kept its length because explanations moved to prose. The writer knew the limits while drafting, so this is one favorable example, not proof that wording stays natural.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

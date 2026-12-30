@@ -7,6 +7,7 @@ v6.0–v6.2 reports, which stay valid.
 Checks 100% objective structural invariants (zero LLM tokens, zero prose/metaphor regexes):
 - Presence and canonical order of Section 8 headings matching the report's Value Tier
 - Zero empty sections (especially `📊 一張表看懂` and `🔍 深入解構`)
+- v6.3+: tables with at most 3 columns and 20 Chinese characters per cell
 - v6.3+: a score, a yes/no action, and a save verdict in the three answers, each backed by the matching section
 - v6.0–v6.2: `⚡ Adoption Intelligence` present whenever `建議處理` recommends adopting or testing something
 - Valid `相關性評分` (1–5 / 5), `建議處理`, `採用決策`, and `是否值得收藏原文` enums
@@ -76,6 +77,14 @@ ANSWER_SAVE = "要收藏原文嗎？"
 _ANSWER_SCORE_RE = re.compile(r"^([1-5])\s*/\s*5(?!\d)")
 PERSONAL_ACTION_MARKER = "**可選的小行動"
 
+# v6.5+: wider tables or longer cells are hard to follow on a phone
+MAX_TABLE_COLUMNS = 3
+MAX_CELL_CJK = 20
+_TABLE_RULE_RE = re.compile(r"^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?$|^\|[ \t]*:?-+:?[ \t]*\|$")
+# Links, code, Latin names and numbers are not counted: shortening them can change the meaning.
+_UNCOUNTED_RE = re.compile(r"`[^`]*`|\[[^\]]*\]\([^)]*\)")
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
 
 def _strip_ignored_blocks(raw: str) -> str:
     cleaned = _DETAILS_RAW_RE.sub("", raw)
@@ -126,6 +135,41 @@ def _canonical_key(heading: str) -> str | None:
 
 def _uses_reader_answers(s30_body: str) -> bool:
     return f"**{ANSWER_RELEVANCE}**" in s30_body and "**相關性評分**" not in s30_body
+
+
+def _validate_tables(text: str, *, label: str) -> list[str]:
+    """Check table width and cell length, ignoring fenced examples."""
+    errors: list[str] = []
+    lines = text.splitlines()
+    fence = ""
+    in_table = False
+    for lineno, raw in enumerate(lines, start=1):
+        line = raw.strip()
+        marker = re.match(r"`{3,}|~{3,}", line)
+        if marker and (not fence or line.startswith(fence)):
+            fence = "" if fence else marker[0]
+            in_table = False
+            continue
+        if fence or "|" not in line:
+            in_table = False
+            continue
+        starts_table = lineno < len(lines) and _TABLE_RULE_RE.match(lines[lineno].strip())
+        if not in_table and not starts_table:
+            continue
+        if _TABLE_RULE_RE.match(line):
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.removeprefix("|").removesuffix("|"))]
+        if not in_table and len(cells) > MAX_TABLE_COLUMNS:
+            errors.append(f"{label}: table at line {lineno} has {len(cells)} columns; use at most {MAX_TABLE_COLUMNS}")
+        in_table = True
+        for cell in cells:
+            count = len(_CJK_RE.findall(_UNCOUNTED_RE.sub("", cell)))
+            if count > MAX_CELL_CJK:
+                errors.append(
+                    f"{label}: table cell at line {lineno} has {count} Chinese characters (limit {MAX_CELL_CJK}); "
+                    f"move the explanation to prose instead of compressing it: '{cell[:24]}…'"
+                )
+    return errors
 
 
 def _validate_reader_answers(section_map: dict[str, tuple[str, str, int]], *, label: str) -> list[str]:
@@ -248,6 +292,7 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
     reader_answers = "summary_30s" in section_map and _uses_reader_answers(section_map["summary_30s"][1])
     if reader_answers:
         errors.extend(_validate_reader_answers(section_map, label=label))
+        errors.extend(_validate_tables(text, label=label))
     elif "summary_30s" in section_map:
         _, s30_body, _ = section_map["summary_30s"]
 
