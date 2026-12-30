@@ -27,6 +27,7 @@ from mcp_servers.discord_reports.formatter import (
     MAX_TOTAL_EMBED_CHARS,
     batch_attachment_files,
     build_daily_delivery_plan,
+    build_single_report_plan,
     chunk_text,
     convert_mermaid_to_discord,
     discover_daily_reports,
@@ -455,12 +456,12 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert len(bundle.sources[0].deep_dives) == 1
     assert "Raw dump" not in bundle.sources[0].deep_dives[0][1]
 
-    # Option C default: pure native Discord Markdown + dark-mode PNG overview table (zero embeds, zero .md attachments)
+    # Markdown attachments are opt-in. Tables are native embeds.
     plans = build_daily_delivery_plan(
         bundle, mode="per_report", include_source_files=False, channel_type="forum"
     )
     _assert_all_discord_limits(plans)
-    assert all(p.embeds == [] for p in plans)
+    assert sum(len(p.embeds) for p in plans) == 3
     assert all(p.files == [] for p in plans)
 
     thread_openers = [p for p in plans if p.thread_name is not None]
@@ -468,18 +469,24 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert thread_openers[0].thread_name.startswith("📧 [2026-11-25]")
     assert thread_openers[1].thread_name.startswith("🌐 [2026-11-25]")
 
-    # Verify Option C formatting on source opener: headings, gold star emoji + (5/5), angle-bracket link, PNG table + PNG mermaid
+    # Forum opener carries the overview embed, while Mermaid stays in a separate reply.
     src_opener = thread_openers[0].content or ""
     assert "# Sample Source Article" in src_opener
     assert "⭐⭐⭐⭐⭐ (5/5)" in src_opener
     assert "-# ⭐" not in src_opener
     assert "<https://example.com/article>" in src_opener
-    assert "## 📊 一張表看懂" in src_opener
+    assert "## 📊" not in src_opener
     assert "```mermaid" not in src_opener
     assert "<details" not in src_opener
-    assert len(thread_openers[0].inline_files) == 1
-    assert thread_openers[0].inline_files[0].filename == "overview_table.png"
-    assert thread_openers[0].inline_files[0].content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert thread_openers[0].inline_files == []
+    assert thread_openers[0].embeds == [{
+        "title": "📊 一張表看懂",
+        "fields": [{
+            "name": "層級 · 亮工廠",
+            "value": "**痛點** 審查累\n**解法** 先審計畫\n**代價** 省時間",
+            "inline": False,
+        }],
+    }]
 
     # Mermaid PNG gets its own dedicated full-width message right under ### 🔄 系統流程
     mermaid_plans = [p for p in plans if any(f.filename == "diagram_1.png" for f in p.inline_files)]
@@ -496,11 +503,11 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert "> **🎯 一句話結論**" not in src_opener
     assert "**🎯 一句話結論**" in src_opener
     assert "## 💡 今日核心重點" in (dist_plan.content or "")
-    assert "## 📊 跨來源主題速覽" in (dist_plan.content or "")
-    assert len(dist_plan.inline_files) == 1
-    assert dist_plan.inline_files[0].content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert not dist_plan.inline_files
+    assert dist_plan.embeds[0]["title"] == "📊 跨來源主題速覽"
+    assert "AI改測資且盲跑易走偏" in dist_plan.embeds[0]["fields"][0]["value"]
 
-    # Verify graceful fallback to indented `Column` badges & text Mermaid flow when Pillow is unavailable
+    # Only Mermaid depends on Pillow.
     import mcp_servers.discord_reports.formatter as fmt_mod
 
     monkeypatch.setattr(fmt_mod, "is_pillow_available", lambda: False)
@@ -510,16 +517,10 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     fb_openers = [p for p in fallback_plans if p.thread_name is not None]
     assert all(p.inline_files == [] for p in fallback_plans)
     assert "### 🔄 系統流程\n`Start` ➔ `End`" in (fb_openers[0].content or "")
-    assert (
-        "- **亮工廠**\n"
-        "  - `痛點` 審查累\n"
-        "  - `解法` 先審計畫\n"
-        "  - `代價` 省時間"
-    ) in (fb_openers[0].content or "")
-    assert "  - `卡在哪裡` AI改測資且盲跑易走偏" in (fb_openers[-1].content or "")
+    assert [p.embeds for p in fb_openers] == [p.embeds for p in thread_openers]
     monkeypatch.undo()
 
-    # Verify multi-thread HTTP routing via DiscordWebhookPublisher (uploads 3 table PNGs + 2 mermaid PNGs = 5 files)
+    # Verify multi-thread HTTP routing via DiscordWebhookPublisher (only two Mermaid files)
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/111/secret_tok_multi")
     monkeypatch.setenv("DISCORD_CHANNEL_TYPE", "forum")
     monkeypatch.delenv("DISCORD_DEFAULT_MODE", raising=False)
@@ -531,6 +532,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
         url = str(request.url)
         seen_urls.append(url)
         if "thread_id=" not in url:
+            assert json.loads(request.content)["embeds"][0]["fields"]
             created_threads["n"] += 1
             return httpx.Response(
                 200,
@@ -549,7 +551,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert res["posts_created"] == 3
     assert res["thread_ids"] == ["thread_1", "thread_2", "thread_3"]
     assert res["thread_id"] == "thread_3"
-    assert res["files_attached"] == 5
+    assert res["files_attached"] == 2
     assert any("thread_id=thread_1" in u for u in seen_urls)
     assert any("thread_id=thread_2" in u for u in seen_urls)
     assert any("thread_id=thread_3" in u for u in seen_urls)
@@ -854,7 +856,7 @@ def test_server_resolves_knowledge_loop_data_repo_env(tmp_path, monkeypatch):
     assert res["posts_planned"] >= 1
 
 
-def test_v6_full_report_progressive_thread_split_and_non_empty_table_caption(tmp_path):
+def test_v6_full_report_progressive_thread_split_and_table_embed(tmp_path):
     """v6.0 full report renders 4-layer Discord thread split and never emits a bare empty table heading."""
     yt_dir = tmp_path / "reports" / "YouTube_2026_12_09"
     yt_dir.mkdir(parents=True)
@@ -917,12 +919,10 @@ def test_v6_full_report_progressive_thread_split_and_non_empty_table_caption(tmp
     assert "## 🎯 30 秒理解" in all_contents[0]
     assert "## 💡 核心重點" in full_text
     assert "### 編譯與既有測試全過，不代表遷移真的完成" in full_text
-    # Table heading MUST have non-empty body right underneath (never bare trailing heading)
-    assert "## 📊 一張表看懂" in full_text
-    for c in all_contents:
-        if "## 📊 一張表看懂" in c:
-            after_table = c.split("## 📊 一張表看懂", 1)[1].strip()
-            assert after_table, "Table heading must never be emitted with an empty body"
+    assert "## 📊" not in full_text
+    table, = [embed for p in plans for embed in p.embeds]
+    assert table["title"] == "📊 一張表看懂"
+    assert [f["name"] for f in table["fields"]] == ["組合 · 僅 Skill", "組合 · 遷移 Skill＋規則"]
     assert "## 🔍 深入解構" in full_text
     assert "## 🧭 對我的意義（Personal Relevance）" in full_text
     assert "## ⚡ Adoption Intelligence｜如何採用" in full_text
@@ -994,7 +994,7 @@ def test_legacy_v53_preserves_background_context_and_nested_indentation(tmp_path
 
 
 def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
-    """v3.0 Knowledge Distillation parses overview prose, adoption highlights, and non-empty table caption."""
+    """v3.0 Knowledge Distillation parses overview prose, adoption highlights, and table embed."""
     dist_dir = tmp_path / "reports" / "distillations"
     dist_dir.mkdir(parents=True)
     (dist_dir / "Knowledge_Distillation_2026_12_09.md").write_text(
@@ -1025,11 +1025,53 @@ def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
     joined = "\n".join(p.content or "" for p in plans)
     assert "## 🎯 今日脈絡總覽" in joined
     assert "## ⚡ 今日高優先採用機會" in joined
-    assert "## 📊 跨來源主題速覽" in joined
+    assert "## 📊" not in joined
+    assert plans[0].embeds[0]["title"] == "📊 跨來源主題速覽"
     assert "## 🔍 主題深入解構" in joined
     assert "## ⚖️ 證據邊界與來源清單" in joined
-    for p in plans:
-        c = p.content or ""
-        if "## 📊 跨來源主題速覽" in c:
-            assert c.split("## 📊 跨來源主題速覽", 1)[1].strip()
+    assert "驗證分工" in plans[0].embeds[0]["fields"][0]["name"]
 
+
+
+def test_inline_tables_preserve_prose_links_and_code(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "comparison.md"
+    _write(path, (
+        "# Comparisons\n\n## 🎯 30 秒理解\n\nExample\n\n## 💡 核心重點\n\nBefore\n\n"
+        "| Item | Result |\n|---|---|\n| A\\|B | [docs](https://example.org)<br>note |\n\n"
+        "Middle\n\nTest | Expected\n:---|---:\ntwo | [private](../private.md)\n\n"
+        "After\n\n~~~md\n| example | example |\n|---|---|\n| x | y |\n~~~\n\n"
+        "## 🧭 對我的意義\n\n| Goal | Next |\n|---|---|\n| review | test |\n"
+    ))
+    plans = build_single_report_plan(path, tmp_path, thread_id="existing", attach_markdown=True)
+    assert all(p.thread_name is None and not p.inline_files for p in plans)
+    assert [file for p in plans for file in p.files] == [path]
+    assert "Before" in plans[0].content and "Middle" in plans[1].content
+    assert "After" in plans[2].content and "| x | y |" in plans[2].content
+    fields = [f for p in plans for e in p.embeds for f in e["fields"]]
+    assert [f["name"] for f in fields] == ["Item · A|B", "Test · two", "Goal · review"]
+    assert fields[0]["value"] == "**Result** [docs](<https://example.org>) / note"
+    assert fields[1]["value"] == "**Expected** private"
+
+
+def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "large.md"
+    huge = "🚀" * 3500
+    long_name = "測" * 260
+    rows = "".join(f"| k{i} | v{i} |\n" for i in range(26))
+    _write(path, "# Large\n\n## 📊 一張表看懂\n| Key | Value |\n|---|---|\n" +
+           rows + f"| {long_name} | {huge} |\n| | tail |\n")
+    plans = build_single_report_plan(path, tmp_path)
+    assert plans[0].thread_name and all(p.thread_name is None for p in plans[1:])
+    assert len(plans) >= 3 and len(plans[0].embeds[0]["fields"]) == 25
+    assert all(p.content is None and not p.files for p in plans[1:])
+    fields = [f for p in plans for f in p.embeds[0]["fields"]]
+    assert [f["name"] for f in fields[:26]] == [f"Key · k{i}" for i in range(26)]
+    values = "".join(f["value"] for f in fields)
+    assert long_name in values and huge in values and values.endswith("tail")
+    for plan in plans:
+        embed, = plan.embeds
+        text = embed["title"]
+        for field in embed["fields"]:
+            assert len(field["value"].encode("utf-16-le")) <= 2 * MAX_FIELD_VALUE
+            text += field["name"] + field["value"]
+        assert len(text.encode("utf-16-le")) <= 2 * MAX_TOTAL_EMBED_CHARS

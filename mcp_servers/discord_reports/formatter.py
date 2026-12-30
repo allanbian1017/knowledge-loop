@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
-from .table_renderer import is_pillow_available, render_mermaid_png, render_table_png
+from .table_renderer import is_pillow_available, render_mermaid_png
+
+Table = tuple[list[str], list[list[str]]]
 
 MAX_CONTENT_CHARS = 2000
 CHUNK_TARGET_CHARS = 1900
@@ -54,12 +57,12 @@ _DETAILS_BLOCK_RE = re.compile(
 _HTML_TAG_RE = re.compile(r"</?(?:details|summary|b|strong|br)\b[^>]*>", re.IGNORECASE)
 _MD_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
 _URL_RE = re.compile(r"https?://[^\s)>]+")
-_TABLE_SEP_RE = re.compile(r"^\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*$")
+_TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 
 
 @dataclass(frozen=True)
 class InMemoryAttachment:
-    """Binary attachment generated in memory (e.g., rendered PNG table image)."""
+    """Binary attachment generated in memory (e.g., rendered Mermaid diagram)."""
 
     filename: str
     content: bytes
@@ -81,7 +84,7 @@ class SourceReport:
     key_points: list[str] = field(default_factory=list)
     overview_bullets: list[str] = field(default_factory=list)
     overview_subtext_lines: list[str] = field(default_factory=list)
-    overview_table: tuple[list[str], list[list[str]]] | None = None
+    overview_table: Table | None = None
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
     deep_dives: list[tuple[str, str]] = field(default_factory=list)
@@ -96,6 +99,7 @@ class SourceReport:
     adoption_intelligence: str = ""
     kb_recommendation: str = ""
     evidence_and_source: str = ""
+    overview_markdown: str = ""
 
 
 @dataclass(frozen=True)
@@ -112,7 +116,7 @@ class DistillationReport:
     pillars: list[tuple[str, str]]
     is_legacy: bool
     overview_subtext_lines: list[str] = field(default_factory=list)
-    overview_table: tuple[list[str], list[list[str]]] | None = None
+    overview_table: Table | None = None
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
     is_v6: bool = False
@@ -120,6 +124,7 @@ class DistillationReport:
     key_points_markdown: str = ""
     adoption_highlights: str = ""
     evidence_notes: str = ""
+    overview_markdown: str = ""
 
 
 @dataclass(frozen=True)
@@ -185,51 +190,59 @@ def _split_table_row(line: str) -> list[str]:
     stripped = line.strip()
     if stripped.startswith("|"):
         stripped = stripped[1:]
-    if stripped.endswith("|"):
+    if stripped.endswith("|") and not stripped.endswith(r"\|"):
         stripped = stripped[:-1]
-    return [cell.strip() for cell in stripped.split("|")]
+    return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", stripped)]
 
 
-def extract_first_gfm_table(lines: list[str]) -> tuple[list[str], list[list[str]]] | None:
-    """Extract the first GFM table (headers, rows) from a list of Markdown lines."""
-    i = 0
-    while i + 1 < len(lines):
-        if "|" in lines[i] and _TABLE_SEP_RE.match(lines[i + 1]):
-            headers = _split_table_row(lines[i])
-            rows: list[list[str]] = []
-            i += 2
-            while i < len(lines) and lines[i].strip().startswith("|") and "|" in lines[i].strip()[1:]:
-                cells = _split_table_row(lines[i])
-                if cells and any(c for c in cells):
+def _markdown_blocks(text: str) -> Iterator[str | Table]:
+    """Yield prose and GFM tables in reading order, leaving fenced examples alone."""
+    lines = text.splitlines()
+    start = i = 0
+    fence = ""
+    while i < len(lines):
+        line = lines[i].strip()
+        if fence:
+            if len(line) >= len(fence) and not line.strip(fence[0]):
+                fence = ""
+        elif match := re.match(r"^(`{3,}|~{3,})", line):
+            fence = match[1]
+        elif i + 1 < len(lines) and "|" in line and "|" in lines[i + 1] and _TABLE_SEP_RE.fullmatch(lines[i + 1]):
+            headers = _split_table_row(line)
+            end = i + 2
+            rows = []
+            while end < len(lines) and "|" in lines[end]:
+                if lines[end].lstrip().startswith(("#", "```", "~~~")):
+                    break
+                cells = _split_table_row(lines[end])
+                if any(cells):
                     rows.append(cells)
-                i += 1
-            if headers and rows:
-                return headers, rows
-            return None
+                end += 1
+            if rows and len(headers) == len(_split_table_row(lines[i + 1])):
+                if start < i:
+                    yield "\n".join(lines[start:i])
+                yield headers, rows
+                start = i = end
+                continue
         i += 1
-    return None
+    if start < len(lines):
+        yield "\n".join(lines[start:])
+
+
+def extract_first_gfm_table(lines: list[str]) -> Table | None:
+    return next((b for b in _markdown_blocks("\n".join(lines)) if isinstance(b, tuple)), None)
 
 
 def _convert_gfm_tables(text: str, *, style: str = "inline") -> str:
-    lines = text.splitlines()
-    out: list[str] = []
-    i = 0
-    while i < len(lines):
-        if (
-            i + 1 < len(lines)
-            and "|" in lines[i]
-            and _TABLE_SEP_RE.match(lines[i + 1])
-        ):
-            headers = _split_table_row(lines[i])
-            i += 2
-            while i < len(lines) and lines[i].strip().startswith("|") and "|" in lines[i].strip()[1:]:
-                cells = _split_table_row(lines[i])
-                if cells and any(c for c in cells):
-                    out.append(_format_table_row(headers, cells, style=style))
-                i += 1
-            continue
-        out.append(lines[i])
-        i += 1
+    if style == "preserve":
+        return text
+    out = []
+    for block in _markdown_blocks(text):
+        if isinstance(block, str):
+            out.append(block)
+        else:
+            headers, rows = block
+            out.extend(_format_table_row(headers, row, style=style) for row in rows)
     return "\n".join(out)
 
 
@@ -420,6 +433,8 @@ def sanitize_for_discord(
         return heading or body
 
     cleaned = _DETAILS_BLOCK_RE.sub(_details_repl, cleaned)
+    if table_style == "preserve":
+        cleaned = re.sub(r"<br\s*/?>", " / ", cleaned, flags=re.IGNORECASE)
     cleaned = _HTML_TAG_RE.sub("", cleaned)
     cleaned = _convert_gfm_tables(cleaned, style=table_style)
     cleaned = _replace_relative_links(cleaned)
@@ -523,7 +538,7 @@ def _extract_h3_subsections(lines: list[str]) -> list[tuple[str, str]]:
         body = sanitize_for_discord(
             "\n".join(current_body),
             convert_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         if current_title or body:
@@ -544,22 +559,6 @@ def _extract_h3_subsections(lines: list[str]) -> list[tuple[str, str]]:
     return subsections
 
 
-def _format_table_caption(
-    table: tuple[list[str], list[list[str]]] | None,
-    subtext_lines: list[str],
-) -> str:
-    """Build a guaranteed non-empty text caption pairing with overview_table.png so headings never render blank."""
-    if table is not None:
-        headers, rows = table
-        header_preview = " / ".join(h for h in headers[:4] if h)
-        if header_preview:
-            return f"-# 📊 表格摘要：共 {len(rows)} 項比較（{header_preview}），詳見下方圖片。"
-        return f"-# 📊 表格摘要：共 {len(rows)} 項比較，詳見下方圖片。"
-    if subtext_lines:
-        return "\n".join(subtext_lines[:4])
-    return "-# 📊 詳見下方比較圖表。"
-
-
 def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     """Parse a v3.0 (v6-aligned), v2.x Answer-First, or legacy Knowledge Distillation Markdown file."""
     raw = path.read_text(encoding="utf-8")
@@ -573,18 +572,21 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     overview_prose = sanitize_for_discord(
         "\n".join(overview_prose_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
     adoption_highlight_lines = _extract_section_lines(raw_clean, ("⚡ 今日高優先採用機會",))
     adoption_highlights = sanitize_for_discord(
         "\n".join(adoption_highlight_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
     evidence_lines = _extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源清單",))
     evidence_notes = sanitize_for_discord(
         "\n".join(evidence_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -611,7 +613,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     key_points_markdown = sanitize_for_discord(
         "\n".join(key_point_lines),
         strip_mermaid=True,
-        table_style="subtext",
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -644,7 +646,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
             if _is_excluded_distillation_accordion(summary_title):
                 continue
             body = sanitize_for_discord(
-                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                match.group("body"), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if summary_title or body:
                 pillars.append((summary_title, body))
@@ -673,7 +675,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
                     )
                 continue
             sec_body = sanitize_for_discord(
-                "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if sec_body:
                 pillars.append((sec_title, sec_body))
@@ -690,6 +692,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
         is_legacy=is_legacy,
         overview_subtext_lines=overview_subtext_lines,
         overview_table=overview_table,
+        overview_markdown=sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True, table_style="preserve"),
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
         is_v6=is_v6,
@@ -793,7 +796,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
     key_points_markdown = sanitize_for_discord(
         "\n".join(key_point_lines),
         strip_mermaid=True,
-        table_style="subtext",
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -829,25 +832,25 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         personal_relevance = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("🧭 對我的意義",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         adoption_intelligence = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("⚡ Adoption Intelligence",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         kb_recommendation = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("📚 知識庫收藏建議",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         evidence_and_source = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源資訊",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
     else:
@@ -856,7 +859,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
             if _is_excluded_source_accordion(summary_title):
                 continue
             body = sanitize_for_discord(
-                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                match.group("body"), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if summary_title or body:
                 deep_dives.append((summary_title, body))
@@ -874,7 +877,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
                 ):
                     continue
                 sec_body = sanitize_for_discord(
-                    "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                    "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
                 )
                 if sec_body:
                     deep_dives.append((sec_title, sec_body))
@@ -892,6 +895,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         overview_bullets=overview_bullets,
         overview_subtext_lines=overview_subtext_lines,
         overview_table=overview_table,
+        overview_markdown=sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True, table_style="preserve"),
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
         deep_dives=deep_dives,
@@ -1297,8 +1301,7 @@ def _build_source_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     return plans
 
@@ -1355,29 +1358,91 @@ def _build_distillation_post_plans(
             heading = f"### {title}" if title else ""
             pillar_sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_dive_text = "## 🔍 主題深入解構\n\n" + "\n\n".join(pillar_sections)
-        for chunk in chunk_text(deep_dive_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_dive_text))
 
     return plans
 
 
-def _render_overview_table_attachment(
-    table: tuple[list[str], list[list[str]]] | None,
-    *,
-    title: str | None = None,
-) -> InMemoryAttachment | None:
-    if table is None or not is_pillow_available():
-        return None
+def _units(text: str) -> int:
+    """Use a conservative UTF-16 budget for emoji and other supplementary characters."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _field_chunks(text: str) -> Iterator[str]:
+    start = used = 0
+    for index, char in enumerate(text):
+        size = 2 if ord(char) > 0xFFFF else 1
+        if used + size > MAX_FIELD_VALUE:
+            yield text[start:index]
+            start = index
+            used = 0
+        used += size
+    yield text[start:]
+
+
+def _table_embeds(table: Table, title: str) -> Iterator[dict]:
+    """One stacked field per row. Each page goes in a separate webhook message."""
     headers, rows = table
-    try:
-        png_bytes = render_table_png(headers, rows, title=title)
-    except Exception:
-        return None
-    return InMemoryAttachment(
-        filename="overview_table.png",
-        content=png_bytes,
-        content_type="image/png",
-    )
+    fields = []
+    used = _units(title)
+    for number, row in enumerate(rows, 1):
+        label = row[0].removeprefix("**").removesuffix("**")
+        name = " · ".join(filter(None, (headers[0].strip("*"), label)))
+        first = 1
+        if not label or len(row) == 1 or _units(name) > MAX_FIELD_NAME or _MD_LINK_RE.search(label):
+            name = f"#{number}"
+            first = 0
+        values = []
+        for i in range(first, max(len(row), len(headers))):
+            value = row[i] if i < len(row) and row[i] else "—"
+            header = headers[i].strip("*") if i < len(headers) else ""
+            values.append(f"**{header}** {value}" if header else value)
+        for chunk in _field_chunks("\n".join(values)):
+            if not chunk.strip():
+                continue
+            size = _units(name) + _units(chunk)
+            if len(fields) >= MAX_EMBED_FIELDS or used + size > MAX_TOTAL_EMBED_CHARS:
+                yield {"title": title, "fields": fields}
+                fields = []
+                used = _units(title)
+            fields.append({"name": name, "value": chunk, "inline": False})
+            used += size
+    if fields:
+        yield {"title": title, "fields": fields}
+
+
+def _overview_markdown(report: SourceReport | DistillationReport) -> str:
+    """Accept parsed reports and callers supplying only the legacy table or fallback lines."""
+    if report.overview_markdown:
+        return report.overview_markdown
+    if report.overview_table:
+        headers, rows = report.overview_table
+        lines = [headers, ["---"] * len(headers), *rows]
+        return "\n".join("| " + " | ".join(cell.replace("|", r"\|") for cell in row) + " |" for row in lines)
+    return "\n".join(report.overview_subtext_lines)
+
+
+def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
+    """Discord displays embeds below content, so start a new message for subsequent prose."""
+    plans = []
+    title = ""
+    blocks = list(_markdown_blocks(text))
+    for index, block in enumerate(blocks):
+        if isinstance(block, str):
+            heading = re.search(r"(?:^|\n)## (📊 [^\n]+)\s*$", block)
+            if heading and index + 1 < len(blocks) and _units(heading[1]) <= MAX_EMBED_TITLE:
+                title = heading[1]
+                block = block[:heading.start()]
+            for chunk in chunk_text(block):
+                plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        else:
+            for embed in _table_embeds(block, title or "📊 比較"):
+                if plans and not plans[-1].embeds:
+                    plans[-1] = replace(plans[-1], embeds=[embed])
+                else:
+                    plans.append(DiscordMessagePlan(content=None, embeds=[embed], files=[]))
+            title = ""
+    return plans
 
 
 def _render_mermaid_attachments(mermaid_blocks: list[str]) -> list[InMemoryAttachment]:
@@ -1455,24 +1520,16 @@ def _build_markdown_source_post_plans(
         if src.key_points:
             opener_parts.append("\n## 💡 核心重點\n" + "\n".join(src.key_points))
 
-    table_img = _render_overview_table_attachment(src.overview_table)
     mermaid_imgs = _render_mermaid_attachments(src.mermaid_blocks)
 
     if not mermaid_imgs:
         for flow in src.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
-    # Never emit a bare `## 📊 一張表看懂` heading with empty body
-    if table_img is not None:
-        caption = _format_table_caption(src.overview_table, src.overview_subtext_lines)
-        opener_parts.append(f"\n## 📊 一張表看懂\n{caption}")
-    elif src.overview_subtext_lines:
-        opener_parts.append("\n## 📊 一張表看懂\n" + "\n".join(src.overview_subtext_lines))
+    if overview := _overview_markdown(src):
+        opener_parts.append("\n## 📊 一張表看懂\n" + overview)
 
     opener_text = _suppress_link_previews("\n".join(opener_parts).strip())
-    opener_chunks = chunk_text(opener_text, limit=CHUNK_TARGET_CHARS)
-    if not opener_chunks:
-        opener_chunks = [f"# {src.title}"]
 
     emoji = CATEGORY_EMOJI.get(src.category, "📄")
     tname = (
@@ -1481,19 +1538,10 @@ def _build_markdown_source_post_plans(
         else None
     )
 
-    last_idx = len(opener_chunks) - 1
-    plans: list[DiscordMessagePlan] = []
-    for idx, chunk in enumerate(opener_chunks):
-        plans.append(
-            DiscordMessagePlan(
-                content=chunk,
-                embeds=[],
-                files=[src.path] if (idx == 0 and attach_markdown) else [],
-                thread_name=tname if idx == 0 else None,
-                is_primary_thread=False,
-                inline_files=[table_img] if (idx == last_idx and table_img is not None) else [],
-            )
-        )
+    plans = _markdown_plans(opener_text)
+    plans[0] = replace(
+        plans[0], thread_name=tname, files=[src.path] if attach_markdown else []
+    )
 
     # Give each Mermaid PNG its own dedicated full-width message so Discord doesn't shrink it into a 2-up grid
     for idx, m_img in enumerate(mermaid_imgs, start=1):
@@ -1514,8 +1562,7 @@ def _build_markdown_source_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     # Reply 2 (v6.0): Personal Relevance + Adoption Intelligence
     if src.is_v6 and (src.personal_relevance or src.adoption_intelligence):
@@ -1524,8 +1571,7 @@ def _build_markdown_source_post_plans(
             adopt_parts.append(f"## 🧭 對我的意義（Personal Relevance）\n{src.personal_relevance}")
         if src.adoption_intelligence:
             adopt_parts.append(f"## ⚡ Adoption Intelligence｜如何採用\n{src.adoption_intelligence}")
-        for chunk in chunk_text("\n\n".join(adopt_parts), limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans("\n\n".join(adopt_parts)))
 
     # Reply 3 (v6.0): Knowledge Base Recommendation + Evidence & Source Metadata
     if src.is_v6 and (src.kb_recommendation or src.evidence_and_source):
@@ -1534,8 +1580,7 @@ def _build_markdown_source_post_plans(
             kb_parts.append(f"## 📚 知識庫收藏建議\n{src.kb_recommendation}")
         if src.evidence_and_source:
             kb_parts.append(f"## ⚖️ 證據邊界與來源資訊\n{src.evidence_and_source}")
-        for chunk in chunk_text("\n\n".join(kb_parts), limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans("\n\n".join(kb_parts)))
 
     return plans
 
@@ -1569,24 +1614,16 @@ def _build_markdown_distillation_post_plans(
         if dist.key_points:
             opener_parts.append("\n## 💡 今日核心重點\n" + "\n".join(dist.key_points))
 
-    table_img = _render_overview_table_attachment(dist.overview_table)
     mermaid_imgs = _render_mermaid_attachments(dist.mermaid_blocks)
 
     if not mermaid_imgs:
         for flow in dist.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
-    # Never emit a bare `## 📊 跨來源主題速覽` heading with empty body
-    if table_img is not None:
-        caption = _format_table_caption(dist.overview_table, dist.overview_subtext_lines)
-        opener_parts.append(f"\n## 📊 跨來源主題速覽\n{caption}")
-    elif dist.overview_subtext_lines:
-        opener_parts.append("\n## 📊 跨來源主題速覽\n" + "\n".join(dist.overview_subtext_lines))
+    if overview := _overview_markdown(dist):
+        opener_parts.append("\n## 📊 跨來源主題速覽\n" + overview)
 
     opener_text = _suppress_link_previews("\n".join(opener_parts).strip())
-    opener_chunks = chunk_text(opener_text, limit=CHUNK_TARGET_CHARS)
-    if not opener_chunks:
-        opener_chunks = [f"# {dist.title}"]
 
     tname = (
         truncate(f"📰 Daily Digest — {bundle.date}", MAX_THREAD_NAME)
@@ -1594,19 +1631,10 @@ def _build_markdown_distillation_post_plans(
         else None
     )
 
-    last_idx = len(opener_chunks) - 1
-    plans: list[DiscordMessagePlan] = []
-    for idx, chunk in enumerate(opener_chunks):
-        plans.append(
-            DiscordMessagePlan(
-                content=chunk,
-                embeds=[],
-                files=[dist.path] if (idx == 0 and attach_markdown) else [],
-                thread_name=tname if idx == 0 else None,
-                is_primary_thread=(idx == 0),
-                inline_files=[table_img] if (idx == last_idx and table_img is not None) else [],
-            )
-        )
+    plans = _markdown_plans(opener_text)
+    plans[0] = replace(
+        plans[0], thread_name=tname, files=[dist.path] if attach_markdown else [], is_primary_thread=True
+    )
 
     for idx, m_img in enumerate(mermaid_imgs, start=1):
         heading = "### 🔄 系統流程" if len(mermaid_imgs) == 1 else f"### 🔄 系統流程 ({idx}/{len(mermaid_imgs)})"
@@ -1625,13 +1653,11 @@ def _build_markdown_distillation_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 主題深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     if dist.is_v6 and dist.evidence_notes:
         ev_text = f"## ⚖️ 證據邊界與來源清單\n{dist.evidence_notes}"
-        for chunk in chunk_text(ev_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(ev_text))
 
     return plans
 
@@ -1656,7 +1682,7 @@ def build_daily_delivery_plan(
     plans: list[DiscordMessagePlan] = []
 
     if mode == "per_report":
-        # Option C: Pure native Discord Markdown (zero Embed boxes, zero .md attachments by default).
+        # Native Markdown with table embeds. Markdown attachments remain opt-in.
         # Post individual source reports first, then Daily Digest last so it sits at top of Forum.
         for src in bundle.sources:
             plans.extend(
@@ -1741,7 +1767,7 @@ def build_single_report_plan(
     channel_type: str = "forum",
     thread_id: str | None = None,
 ) -> list[DiscordMessagePlan]:
-    """Build validated Discord message plan(s) for a single Markdown report file (Option C native Markdown)."""
+    """Build validated Discord message plan(s) for a single Markdown report file (Markdown with table embeds)."""
     if channel_type not in VALID_CHANNEL_TYPES:
         raise ValueError(
             f"Unsupported channel_type '{channel_type}': expected one of {sorted(VALID_CHANNEL_TYPES)}"
