@@ -14,6 +14,8 @@ Generic macOS, sandbox, and CLI environment failures and workarounds. Read at se
 - **[distiller_reviewer missing filesystem tools]**: Some agent harnesses omit directory-listing/write tools on read-focused subagent personas → Pass explicit report paths from the parent orchestrator and write `$DATA_REPO/reports/distillations/Knowledge_Distillation_YYYY_MM_DD.md` from the parent if needed.
 
 ## sandbox
+- **[Git index in a linked worktree]**: Staging fails to create `index.lock` — the shared Git metadata directory is read-only inside the sandbox → Request write access for the scoped Git operation and verify the staged paths.
+- **[Persona sync test in a restricted worktree]**: The drift check fails with `PermissionError` under `.codex/agents/` — the test regenerates files in a read-only directory → Run the suite with approved write access and verify the generated files have no diff.
 - **[agent-browser on macOS]**: Socket path permission denied — macOS sandbox does not expose the Unix domain socket `agent-browser` requires → Run outside sandbox or fall back to Jina Reader for public web pages.
 - **[Chrome mode on macOS]**: `agent-browser` local chrome mode is Linux-only → Use headless mode or Jina Reader fallback.
 - **[Relative paths in agent permissions config]**: `run_command` fails with `sandbox configuration error: readonly node: non-absolute file path` — relative or tilde-prefixed paths exist in local tool permission grants → Ensure local machine-only permission entries in `~/.gemini/config/` use absolute paths and restart the session.

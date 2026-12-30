@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic structural validator for v6.0 Information Radar & Knowledge Adoption Intelligence reports.
+"""Deterministic structural validator for v6.x Information Radar & Knowledge Adoption Intelligence reports.
+
+Reads two shapes of `🎯 30 秒理解`: the three reader answers (v6.3+), and the separate metadata lines of
+v6.0–v6.2 reports, which stay valid.
 
 Checks 100% objective structural invariants (zero LLM tokens, zero prose/metaphor regexes):
 - Presence and canonical order of Section 8 headings matching the report's Value Tier
 - Zero empty sections (especially `📊 一張表看懂` and `🔍 深入解構`)
-- `⚡ Adoption Intelligence` present whenever `建議處理` recommends adopting or testing something
+- v6.3+: a score, a yes/no action, and a save verdict in the three answers, each backed by the matching section
+- v6.0–v6.2: `⚡ Adoption Intelligence` present whenever `建議處理` recommends adopting or testing something
 - Valid `相關性評分` (1–5 / 5), `建議處理`, `採用決策`, and `是否值得收藏原文` enums
 - Presence of all 8 adoption fields on `ADOPT_NOW` / `EXPERIMENT` opportunity blocks
 - Valid source URL and zero leftover template placeholders
@@ -65,6 +69,14 @@ _URL_RE = re.compile(r"(?:https?://[^\s)>]+|mailto:[^\s)>]+)")
 _SCORE_RE = re.compile(r"\*\*相關性評分\*\*\s*[：:]\s*([1-5])\s*/\s*5\b")
 
 
+# v6.3+: `🎯 30 秒理解` answers the reader's three questions instead of listing separate metadata lines
+ANSWER_RELEVANCE = "跟我有關嗎？"
+ANSWER_ACTION = "要採取行動嗎？"
+ANSWER_SAVE = "要收藏原文嗎？"
+_ANSWER_SCORE_RE = re.compile(r"^([1-5])\s*/\s*5(?!\d)")
+PERSONAL_ACTION_MARKER = "**可選的小行動"
+
+
 def _strip_ignored_blocks(raw: str) -> str:
     cleaned = _DETAILS_RAW_RE.sub("", raw)
     return _HTML_COMMENT_RE.sub("", cleaned)
@@ -112,8 +124,63 @@ def _canonical_key(heading: str) -> str | None:
     return None
 
 
+def _uses_reader_answers(s30_body: str) -> bool:
+    return f"**{ANSWER_RELEVANCE}**" in s30_body and "**相關性評分**" not in s30_body
+
+
+def _validate_reader_answers(section_map: dict[str, tuple[str, str, int]], *, label: str) -> list[str]:
+    """Check the v6.3+ answers and that each one agrees with the sections below it."""
+    errors: list[str] = []
+    s30_body = section_map["summary_30s"][1]
+
+    prose = [
+        ln
+        for ln in s30_body.splitlines()
+        if ln.strip() and not ln.strip().startswith(("- **", "* **", "🔗"))
+    ]
+    if not prose:
+        errors.append(f"{label}: '## 🎯 30 秒理解' has no prose explanation")
+
+    score_match = _ANSWER_SCORE_RE.match(_extract_field_value(s30_body, ANSWER_RELEVANCE))
+    if not score_match:
+        errors.append(f"{label}: '**{ANSWER_RELEVANCE}**' must start with a score ('1–5 / 5')")
+    is_skip_card = bool(score_match) and int(score_match.group(1)) <= 2
+
+    action = _extract_field_value(s30_body, ANSWER_ACTION)
+    if not action.startswith(("要", "不用")):
+        errors.append(f"{label}: '**{ANSWER_ACTION}**' must start with '要' or '不用'")
+    save = _extract_field_value(s30_body, ANSWER_SAVE)
+    if not save.startswith(("值得", "有條件", "不用")):
+        errors.append(f"{label}: '**{ANSWER_SAVE}**' must start with '值得', '有條件', or '不用'")
+
+    adopt_body = section_map["adoption"][1] if "adoption" in section_map else ""
+    adoptions = re.findall(r"\*\*採用決策\*\*\s*[：:]\s*(?:ADOPT_NOW|EXPERIMENT)\b", adopt_body)
+    relevance_body = section_map["personal_relevance"][1] if "personal_relevance" in section_map else ""
+    action_count = len(adoptions) + relevance_body.count(PERSONAL_ACTION_MARKER)
+    if action_count > 1:
+        errors.append(f"{label}: describe at most one action across 🧭 and ⚡")
+    if action.startswith("要") and not action_count:
+        errors.append(f"{label}: '**{ANSWER_ACTION}**' says yes but no action is described in 🧭 or ⚡")
+    if action.startswith("不用") and action_count:
+        errors.append(f"{label}: '**{ANSWER_ACTION}**' says no but an action is described in 🧭 or ⚡")
+
+    if save.startswith("不用") and "kb" in section_map:
+        errors.append(f"{label}: '## 📚 知識庫收藏建議' must be omitted when the source is not worth saving")
+    if save.startswith(("值得", "有條件")) and "kb" not in section_map:
+        errors.append(f"{label}: missing required section '## 📚 知識庫收藏建議' for a source worth saving")
+    if is_skip_card:
+        if not (action.startswith("不用") and save.startswith("不用")):
+            errors.append(f"{label}: skip cards must answer '不用' for both action and saving")
+        for key in ("core_insights", "table", "deep_dive", "adoption", "kb"):
+            if key in section_map:
+                errors.append(f"{label}: skip cards must omit '## {section_map[key][0]}'")
+    elif "core_insights" not in section_map:
+        errors.append(f"{label}: missing required section '## 💡 核心重點' for non-skip report")
+    return errors
+
+
 def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
-    """Validate a single v6.0 Markdown report string and return a list of structural error strings."""
+    """Validate a single v6.x Markdown report and return its structural errors."""
     errors: list[str] = []
     text = _strip_ignored_blocks(raw)
 
@@ -167,7 +234,10 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
     # 6. Validate `🎯 30 秒理解` metadata & determine Value Tier
     score_val: int | None = None
     recommended_action = ""
-    if "summary_30s" in section_map:
+    reader_answers = "summary_30s" in section_map and _uses_reader_answers(section_map["summary_30s"][1])
+    if reader_answers:
+        errors.extend(_validate_reader_answers(section_map, label=label))
+    elif "summary_30s" in section_map:
         _, s30_body, _ = section_map["summary_30s"]
 
         prose_lines = [
@@ -198,8 +268,9 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
                 f"expected one of {sorted(VALID_RECOMMENDED_ACTIONS)}"
             )
 
-        # Valid URL in `🎯 30 秒理解` or `⚖️ 證據邊界與來源資訊`
-        url_search_scope = s30_body
+    # Valid URL in `🎯 30 秒理解` or `⚖️ 證據邊界與來源資訊`
+    if "summary_30s" in section_map:
+        url_search_scope = section_map["summary_30s"][1]
         if "evidence" in section_map:
             url_search_scope += "\n" + section_map["evidence"][1]
         if not _URL_RE.search(url_search_scope):
@@ -207,7 +278,7 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
 
     # 7. Value-tier conditional requirements (Compact 3/5 and Full 4–5/5 require `💡 核心重點` and `📚 知識庫收藏建議`)
     is_skip_card = (score_val is not None and score_val <= 2) or recommended_action == "略過"
-    if not is_skip_card:
+    if not is_skip_card and not reader_answers:
         if "core_insights" not in section_map:
             errors.append(f"{label}: missing required section '## 💡 核心重點' for non-skip report")
         if "kb" not in section_map:
@@ -220,7 +291,7 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
         )
 
     # 8. Validate `📚 知識庫收藏建議` enum when present
-    if "kb" in section_map:
+    if "kb" in section_map and not reader_answers:
         _, kb_body, _ = section_map["kb"]
         kb_verdict = _extract_field_value(kb_body, "是否值得收藏原文")
         if kb_verdict not in VALID_KB_VERDICTS:
@@ -282,7 +353,7 @@ def _collect_markdown_targets(paths: list[str]) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Deterministic structural validator for v6.0 Information Radar reports."
+        description="Deterministic structural validator for v6.x Information Radar reports."
     )
     parser.add_argument("paths", nargs="+", help="Markdown report file(s) or directory(ies) to validate.")
     parser.add_argument(

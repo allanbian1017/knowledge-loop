@@ -1,4 +1,4 @@
-# Content Summarisation Rules (v6.2 — Information Radar & Knowledge Adoption Intelligence)
+# Content Summarisation Rules (v6.3 — Information Radar & Knowledge Adoption Intelligence)
 
 ## 1. Role & Responsibilities
 
@@ -96,30 +96,28 @@ Remove reading friction without dumbing content down to elementary prose; preser
 
 Each layer must add incremental value — never restate earlier sections at a different length:
 
-- **Layer 1 (Scan)**: `中文主旨` + `🎯 30 秒理解`, which opens by answering three questions (relevant? act? save?), then the explanation and Score/Reason/Action/Link. `中文主旨` says only what the source is about, in one short sentence; the explanation adds the argument instead of repeating it.
-- **Layer 2 (Understand)**: `💡 核心重點` (1–5 variable insights, no forced fixed count) + optional `📊 一張表看懂` (only when a comparison/matrix genuinely reduces comprehension cost; never empty).
-- **Layer 3 (Deepen)**: Optional `🔍 深入解構` organized by **new deeper questions/mechanisms** not already covered in `核心重點` (never a mechanical 1-to-1 restatement of every core insight).
-- **Layer 4 (Decide & Adopt)**: Visible top-level `🧭 對我的意義（Personal Relevance）`, `⚡ Adoption Intelligence｜如何採用` (only when there is something to adopt or save for a system), `📚 知識庫收藏建議`, and `⚖️ 證據邊界與來源資訊`.
+- **Layer 1 (Decide)**: `中文主旨` (what the source is about, one short sentence) + `🎯 30 秒理解` (its main point in two or three sentences, then three answers: relevant? act? save?).
+- **Layer 2 (Understand)**: `💡 核心重點`, one to four points that carry the argument. Put a mechanism, limit, or caveat inside the point it belongs to.
+- **Layer 3 (Apply)**: `🧭 對我的意義（Personal Relevance）`, and `⚡ Adoption Intelligence｜如何採用` only when a system change qualifies.
+- **Layer 4 (Check)**: `⚖️ 證據邊界與來源資訊`, and `📚 知識庫收藏建議` only when the source is worth saving.
 
-### State the Verdict Once
+### Say Each Thing Once, and Keep the Report Short
 
-The reader decides from the top of the report, so `🎯 30 秒理解` opens with three short answers, each one line with its deciding reason:
+The reader wants to grasp the source quickly. What gets in the way is rarely missing detail; it is the same verdict under several labels and an article retold at length. So each fact, verdict, and action has one home:
 
-- `跟我有關嗎？` names the goal or system it touches, or says it does not.
-- `要採取行動嗎？` says yes or no and the time it takes. When the action is personal (Section 9.1), say both halves: no system change is needed, but one small thing is worth about N minutes.
-- `要收藏原文嗎？` says whether to save it, or which one part is worth opening.
+- `跟我有關嗎？` starts with the score (`3 / 5`) and names the goal or system it touches. The reason for the score belongs in the same sentence.
+- `要採取行動嗎？` starts with `要` or `不用`. For `要`, name the action and its time in one short sentence; the reasoning, steps, and finish test live only in `🧭` or `⚡`.
+- `要收藏原文嗎？` starts with `值得`, `有條件`, or `不用`, with the reason. If only one passage is worth opening, name it here.
+- Evidence about the reader is stated in `🧭`. `⚡` builds on it and does not state it again.
+- A limit that changes how to read one number goes beside that number. `⚖️` keeps only limits on the source as a whole.
 
-Everything after that adds something new instead of repeating these answers:
+`📊 一張表看懂` and `🔍 深入解構` are exceptions, not defaults. Use `📊` when the reader must compare options or results, and then let the table replace the prose rather than repeat it. Use `🔍` only for a mechanism the reader needs in order to act and that does not fit inside a `💡` point.
 
-- `評分理由` explains why the score is not higher or lower.
-- `建議處理` judges changes to systems, so `知道即可` can look like it contradicts a personal action. In that case write `知道即可（僅指系統改動）`.
-- `⚡ 建議下一步` names the action in one short sentence; `🧭 對我的意義` holds the reasoning, steps, and finish test.
-- `📚 知識庫收藏建議` with `不需要收藏`: the verdict line alone, plus the one passage worth opening if there is one. Give reasons and tags only when recommending the source be saved.
-- Mention an overlap with an existing capability once, in `🧭`, and only if the reader might otherwise build it again.
+As a guide, most reports need 2,000 to 3,000 characters, and a long technical source with a real opportunity rarely needs more than 3,800 (raw content excluded). Get there by cutting repeated verdicts, side stories, and retelling that does not support the main point or a finding. Never get there by compressing sentences: Section 5 still applies to everything you keep.
 
 ### Keep Evidence Notes to What Affects Trust
 
-`⚖️ 證據邊界與來源資訊` is one source line plus the one to three limits that would change how far the reader trusts or uses the content: unread or truncated material, a conflict of interest, a central claim without evidence. Leave out routine disclaimers that hold for any article, and do not repeat a limit already explained above.
+`⚖️ 證據邊界與來源資訊` is one source line plus the one or two limits that would change how far the reader trusts or uses the content: unread or truncated material, a conflict of interest, a central claim without evidence. Leave out routine disclaimers that hold for any article, and do not repeat a limit already explained above.
 
 ### Adaptive Minimalism by Value Tier
 
@@ -127,9 +125,9 @@ Match report depth to actual source value and complexity:
 
 | Tier | When to Use | Sections Included |
 |---|---|---|
-| **Full (4–5 / 5 technical, research, or deep analytical)** | Rich source with genuine mechanisms, trade-offs, or adoption potential | Full 9-section schema (`📊 一張表看懂` only when genuinely clarifying comparisons/timelines/trade-offs) |
-| **Compact (3 / 5 or short news / multi-story brief)** | Useful awareness updates, short Threads posts, or brief multi-story digests | `中文主旨`, `🎯 30 秒理解`, 1–3 concise `💡 核心重點`, `🧭 對我的意義`, `⚡ Adoption Intelligence` only when something qualifies, `📚 知識庫收藏建議`, `⚖️ 證據邊界與來源資訊` — **omit** `📊 一張表看懂` and `🔍 深入解構` |
-| **Skip Card (1–2 / 5 noise, promos, or redundant updates)** | Minimal relevance or value | `中文主旨`, `🎯 30 秒理解` (`建議處理：略過`), 1-line `🧭 對我的意義`, `⚖️ 證據邊界與來源資訊` — **omit** `💡 核心重點`, `📊`, `🔍`, `⚡ Adoption Intelligence`, and `📚` |
+| **Full (4–5 / 5 technical, research, or deep analytical)** | Rich source with genuine mechanisms, trade-offs, or adoption potential | `中文主旨`, `🎯 30 秒理解`, 2–4 `💡 核心重點`, `🧭 對我的意義`, `⚖️ 證據邊界與來源資訊`; add `⚡`, `📚`, `📊`, or `🔍` only when each meets its condition above |
+| **Compact (3 / 5 or short news / multi-story brief)** | Useful awareness updates, short Threads posts, or brief multi-story digests | Same as Full with 1–3 `💡 核心重點`, and without `📊` and `🔍` |
+| **Skip Card (1–2 / 5 noise, promos, or redundant updates)** | Minimal relevance or value | `中文主旨`, `🎯 30 秒理解` (`要採取行動嗎？` and `要收藏原文嗎？` both `不用`), 1-line `🧭 對我的意義`, `⚖️ 證據邊界與來源資訊` — **omit** everything else |
 
 ### Multi-Story Newsletters (Single Unified Schema)
 - Single-topic newsletters follow the standard schema identically to articles.
@@ -137,7 +135,7 @@ Match report depth to actual source value and complexity:
   - `🎯 30 秒理解` summarizes the 1–2 highest-signal stories (stripping ads/sponsors).
   - `💡 核心重點` creates one `### [完整且具體的句子]` block per worthwhile story (up to 5, including each story's direct link).
   - Omit `🔍 深入解構` for short news blurbs.
-  - `⚡ Adoption Intelligence` and `📚 知識庫收藏建議` address only the specific story (and its original article URL) worth acting on or preserving; omit `⚡` when no story qualifies.
+  - `⚡ Adoption Intelligence` and `📚 知識庫收藏建議` address only the specific story (and its original article URL) worth acting on or preserving; omit either section when no story qualifies.
 
 ---
 
@@ -178,7 +176,7 @@ Evaluate adoption feasibility honestly — **never confuse learning, note-taking
 - **`AWARENESS_ONLY`**: Useful for tracking trends/developments; no action currently justified.
 - **`SKIP`**: Low relevance, redundant, or cost exceeds plausible benefit.
 
-If the only honest verdict is `AWARENESS_ONLY` or `SKIP`, leave out the whole `⚡ Adoption Intelligence` section: the top of the report already says so. Keep the section when an item is `ADOPT_NOW`, `EXPERIMENT`, or `SAVE_FOR_LATER`, and do not drop a genuine opportunity to make the report shorter.
+If the only honest verdict is `AWARENESS_ONLY` or `SKIP`, leave out the whole `⚡ Adoption Intelligence` section: the top of the report already says so. Keep the section when an item is `ADOPT_NOW`, `EXPERIMENT`, or `SAVE_FOR_LATER`, and do not drop a genuine opportunity to make the report shorter. Give each field one or two sentences. When a cheap check can show that the full test is not worth running, make it the first step of `具體做法`, and state the total time including runs and review.
 
 ### 9.1 Personal Findings and One Action (Report Only)
 
@@ -190,17 +188,18 @@ The verdicts above judge changes to systems. A source can also be useful because
 - two entries, in the same file or different files, that pull against each other in a way the source helps explain. Check first whether the files already settle it, for example with a rule about which entry wins;
 - a second goal the source also serves, such as work on a project that doubles as interview material.
 
-Report the best one to three findings in `🧭 對我的意義`, strongest first. Each names the entry it comes from and says what follows from it. Do not postpone a finding to a hypothetical future occasion if the files already show it, and do not list goals merely because the topic touches them. If nothing turns up, say so in one sentence.
+Report the best one or two findings in `🧭 對我的意義`, strongest first, each in two or three sentences. Each names the entry it comes from and says what follows from it. Do not postpone a finding to a hypothetical future occasion if the files already show it, and do not list goals merely because the topic touches them. If nothing turns up, say so in one sentence.
 
-**Then add at most one optional action**, following from the strongest finding, that meets all of these:
+**Then add at most one optional action**, following from the strongest finding. A report has one action in total: when `⚡` holds an `ADOPT_NOW` or `EXPERIMENT` item, that is the action, so leave this one out. It must meet all of these:
 
+- It comes from this source's main idea. If it would make just as much sense without the article, drop it.
 - It names the specific line, goal, setting, or step that it changes or tests.
 - It is small (about 30 minutes or less, including every step you list).
 - When the finding is a suspected gap in a process, it tests whether the gap is real before adding a rule.
 - It has a finish test the reader can check, and it says what to do for each result.
 - It is not already covered by an existing capability, and it is not reading, note-taking, reflection, or recall for its own sake.
 
-When the action is to write or change text (a goal, a rule, a short decision record, a set of questions), include a draft of about 12 lines or fewer that the reader can paste and edit. Fill in what the files already show and leave a marked blank only for what the reader alone knows; an empty form is not a draft.
+When the action is to write or change text (a goal, a rule, a short decision record, a set of questions), include a draft of about six lines or fewer that the reader can paste and edit. Fill in what the files already show and leave a marked blank only for what the reader alone knows; an empty form is not a draft.
 
 Ask of each finding and the action: would this read the same for a different reader? If so it is filler; leave it out. This is a permission, not a quota: many good reports, especially on technical or news sources, have no personal action.
 
@@ -224,6 +223,6 @@ Before finalizing, silently verify and revise any failing section:
 
 1. **Comprehension**: Can a first-time reader understand the main idea without decoding compressed slogans? Are unfamiliar terms introduced *after* plain-language context? Are causal relationships intact?
 2. **Information Quality**: Are the most valuable insights and technical distinctions preserved? Are facts separated from interpretations and limitations disclosed? Does every quoted passage match the source word for word?
-3. **Structure**: Do the three opening answers alone tell the reader whether it is relevant and whether to act and save, and is that verdict stated only once? Does each section add incremental value? Are optional sections (`📊`, `🔍`, `⚡`) omitted when empty or unhelpful? Does the report match its Value Tier?
-4. **Decision Usefulness**: Is the `1–5 / 5` score calibrated without AI-topic inflation? Does `建議處理` match actual value? Can the reader immediately decide whether to read/save the original?
-5. **Adoption Quality**: Were the source's ideas tested against all the context files, and do the findings and any personal action pass Section 9.1, including the different-reader test? Is every `ADOPT_NOW` / `EXPERIMENT` grounded in real personal context, non-redundant with already-implemented capabilities, concrete, and equipped with a clear validation method (plus binary Go/No-Go criterion for `EXPERIMENT`)?
+3. **Structure**: Do the three opening answers alone tell the reader whether it is relevant and whether to act and save? Read the report once more looking only for repetition: is any verdict, number, finding, or action told twice? Does each section add incremental value? Is every `📊`, `🔍`, `⚡`, and `📚` earning its place? Does the report match its Value Tier?
+4. **Decision Usefulness**: Is the `1–5 / 5` score calibrated without AI-topic inflation? Do the action and save answers match actual value? Can the reader immediately decide whether to read/save the original?
+5. **Adoption Quality**: Were the source's ideas tested against all the context files, and do the findings and any personal action pass Section 9.1, including the different-reader and without-the-article tests? Is every `ADOPT_NOW` / `EXPERIMENT` grounded in real personal context, non-redundant with already-implemented capabilities, concrete, and equipped with a clear validation method (plus binary Go/No-Go criterion for `EXPERIMENT`)?
