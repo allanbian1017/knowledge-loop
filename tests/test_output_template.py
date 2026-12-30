@@ -30,10 +30,9 @@ class TestContentSummaryTemplateV6(unittest.TestCase):
         markers = [
             ("中文主旨", "**中文主旨**"),
             ("30s Understanding", "## 🎯 30 秒理解"),
-            ("Relevance Score", "**相關性評分**"),
-            ("Score Reason", "**評分理由**"),
-            ("Recommended Action", "**建議處理**"),
-            ("Optional Next Step", "**⚡ 建議下一步**"),
+            ("Relevance Answer", "**跟我有關嗎？**"),
+            ("Action Answer", "**要採取行動嗎？**"),
+            ("Save Answer", "**要收藏原文嗎？**"),
             ("Core Insights", "## 💡 核心重點"),
             ("Optional Table", "## 📊 一張表看懂"),
             ("Optional Deep Dive", "## 🔍 深入解構"),
@@ -97,14 +96,16 @@ class TestContentSummaryTemplateV6(unittest.TestCase):
             "**預期收益：**",
             "**導入成本與前提：**",
             "**驗證方式：**",
-            "**是否值得收藏原文：**",
-            "**收藏理由：**",
             "**原文值得深入的部分：**",
             "**建議檢索標籤：**",
         ):
             self.assertIn(field, content, f"Missing Section 8 field {field}")
 
         self.assertIn("Go / No-Go", content)
+
+        # Verdict lines folded into the three opening answers must not come back as separate lines
+        for retired in ("**相關性評分**", "**評分理由**", "**建議處理**", "**⚡ 建議下一步**", "**是否值得收藏原文"):
+            self.assertNotIn(retired, content)
 
     def test_daily_distiller_v3_comprehension_first_template(self):
         with open(self.distiller_template_path, "r", encoding="utf-8") as f:
@@ -116,6 +117,8 @@ class TestContentSummaryTemplateV6(unittest.TestCase):
         self.assertIn("## 📊 跨來源主題速覽", content)
         self.assertIn("## 🔍 主題深入解構", content)
         self.assertIn("## ⚖️ 證據邊界與來源清單", content)
+        self.assertIn("行動：`[要／不用]`", content)
+        self.assertNotIn("建議處理：", content)
         self.assertNotIn("≤45 字", content)
         self.assertNotIn("- **卡在哪**：", content)
 

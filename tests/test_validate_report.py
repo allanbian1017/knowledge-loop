@@ -182,6 +182,148 @@ def test_valid_full_compact_and_skip_reports_pass():
     assert validate_report_text(VALID_SKIP_CARD, label="skip.md") == []
 
 
+READER_ANSWERS = """# The Sample Essay
+
+**中文主旨**：談如何替並行的目標排出先後。
+
+## 🎯 30 秒理解
+
+作者認為同時推進太多目標會讓每一個都變慢，所以要先決定哪一個讓步。
+
+- **跟我有關嗎？** 3 / 5，`goals.md` 並列五個目標。
+- **要採取行動嗎？** 要，約 15 分鐘：替其中一個目標寫下取捨。
+- **要收藏原文嗎？** 不用，重點都在下面。
+
+🔗 [原文連結](https://example.com/essay)
+
+## 💡 核心重點
+
+### 目標太多時，先決定誰讓步
+
+時間不夠時，沒有寫下的順序會由當天的急事決定。
+
+## 🧭 對我的意義（Personal Relevance）
+
+- **目標清單沒有寫先後**：`goals.md` 沒有顯示衝突時哪一項讓步。
+
+**可選的小行動（約 15 分鐘）**：在求職目標下補一行取捨。
+
+**完成標準**：寫出一個讓步的目標；寫不出來就先不改。
+
+## ⚖️ 證據邊界與來源資訊
+
+- **來源**：Example Blog，處理於 `2026-12-30`。
+"""
+
+
+def test_reader_answers_report_passes_without_legacy_metadata_lines():
+    assert validate_report_text(READER_ANSWERS, label="answers.md") == []
+
+
+def test_reader_answers_preserve_content_tables_but_normalize_metadata():
+    table = "| 項目 | 內容 |\n|:---|---:|\n| 範例 | 測試 |\n"
+    for heading in ("## 💡", "## 🧭"):
+        pos = READER_ANSWERS.index("\n", READER_ANSWERS.index(heading)) + 1
+        assert validate_report_text(READER_ANSWERS[:pos] + table + READER_ANSWERS[pos:]) == []
+    assert validate_report_text(READER_ANSWERS + "- **證據限制**：兩項研究\n\n" + table) == []
+    opening = READER_ANSWERS.replace("## 💡", table + "\n## 💡")
+    assert any("fixed fields" in e for e in validate_report_text(opening))
+    quoted = READER_ANSWERS.replace("- **來源**", "> **來源**")
+    assert any("來源" in e for e in validate_report_text(quoted))
+
+
+def test_reader_answers_limit_table_width_and_cell_length():
+    def errors(table, report=READER_ANSWERS):
+        return validate_report_text(report.replace("## 🧭", table + "\n## 🧭"))
+
+    # Names, code, links, numbers and punctuation do not use up the limit.
+    ok = "字" * 20 + "，Windows 11 `設定檔` [說明文件](https://example.com/a)"
+    assert errors(f"| 項目 | 內容 | 例子 |\n|---|---|---|\n| 甲 | {ok} | 乙 |\n") == []
+    long = errors(f"| 項目 | 內容 |\n|---|---|\n| 甲 | {'字' * 21} |\n")
+    assert len(long) == 1 and "21 Chinese characters" in long[0] and "prose" in long[0]
+    # The outer pipes are optional in Markdown.
+    assert len(errors(f"項目 | 內容\n:--|--:\n甲 | {'字' * 21}\n")) == 1
+    wide = errors("| 甲 | 乙 | 丙 | 丁 |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n")
+    assert len(wide) == 1 and "4 columns" in wide[0]
+    # Fenced examples and prose containing a pipe are not tables.
+    assert errors(f"```\n| 甲 | 乙 |\n|---|---|\n| 1 | {'字' * 30} |\n```\n") == []
+    assert errors(f"{'字' * 30} | {'字' * 30}\n") == []
+    # v6.0–v6.2 reports stay valid.
+    legacy = f"| 甲 | 乙 | 丙 | 丁 |\n|---|---|---|---|\n| 1 | 2 | 3 | {'字' * 30} |\n"
+    assert errors(legacy, VALID_COMPACT_NEWS) == []
+
+
+def test_reader_answers_must_have_score_and_clear_verdicts():
+    broken = (
+        READER_ANSWERS.replace("3 / 5，`goals.md`", "有，`goals.md`")
+        .replace("要，約 15 分鐘", "也許，約 15 分鐘")
+        .replace("不用，重點都在下面", "看情況")
+    )
+    errs = validate_report_text(broken, label="answers.md")
+    assert any("跟我有關嗎？" in e and "score" in e for e in errs)
+    assert any("要採取行動嗎？" in e and "must start with" in e for e in errs)
+    assert any("要收藏原文嗎？" in e and "must start with" in e for e in errs)
+
+
+def test_reader_answers_must_match_the_sections_below():
+    no_but_described = READER_ANSWERS.replace("要，約 15 分鐘：替其中一個目標寫下取捨", "不用，沒有需要改的地方")
+    assert any("says no but" in e for e in validate_report_text(no_but_described, label="a.md"))
+    yes_but_missing = READER_ANSWERS.replace("**可選的小行動（約 15 分鐘）**：在求職目標下補一行取捨。", "")
+    assert any("says yes but" in e for e in validate_report_text(yes_but_missing, label="b.md"))
+    worth_saving = READER_ANSWERS.replace("不用，重點都在下面", "值得，取捨的例子可以重讀")
+    assert any("worth saving" in e for e in validate_report_text(worth_saving, label="c.md"))
+    kb = "## 📚 知識庫收藏建議\n\n**建議檢索標籤：** `#goals`\n\n## ⚖️ 證據邊界"
+    assert validate_report_text(worth_saving.replace("## ⚖️ 證據邊界", kb), label="d.md") == []
+    assert any("must be omitted" in e for e in validate_report_text(READER_ANSWERS.replace("## ⚖️ 證據邊界", kb), label="e.md"))
+
+
+def test_reader_answers_low_score_allows_skip_card():
+    start, end = READER_ANSWERS.index("## 💡"), READER_ANSWERS.index("## 🧭")
+    card = (READER_ANSWERS[:start] + READER_ANSWERS[end:]).replace(
+        "**可選的小行動（約 15 分鐘）**：在求職目標下補一行取捨。\n\n**完成標準**：寫出一個讓步的目標；寫不出來就先不改。\n\n", ""
+    ).replace("要，約 15 分鐘：替其中一個目標寫下取捨", "不用")
+    assert any("💡 核心重點" in e for e in validate_report_text(card, label="three.md"))
+    assert validate_report_text(card.replace("3 / 5，", "1 / 5，"), label="skip.md") == []
+    invalid = READER_ANSWERS.replace("3 / 5，", "2 / 5，")
+    errors = validate_report_text(invalid)
+    assert any("skip cards must answer" in e for e in errors)
+    assert any("skip cards must omit" in e for e in errors)
+
+
+def test_reader_answers_allow_one_experiment_in_place_of_a_personal_action():
+    adoption = VALID_FULL_V6[VALID_FULL_V6.index("## ⚡"):VALID_FULL_V6.index("## 📚")]
+    both = READER_ANSWERS.replace("## ⚖️", adoption + "## ⚖️")
+    assert any("at most one action" in e for e in validate_report_text(both))
+    experiment = both[:both.index("**可選的小行動")] + both[both.index("## ⚡"):]
+    assert validate_report_text(experiment) == []
+    no = experiment.replace("要，約 15 分鐘", "不用")
+    assert any("says no but" in e for e in validate_report_text(no))
+
+
+def _without_adoption(report: str) -> str:
+    start = report.index("## ⚡ Adoption Intelligence")
+    return report[:start] + report[report.index("\n## ", start) + 1 :]
+
+
+def test_adoption_section_optional_when_nothing_to_adopt():
+    assert validate_report_text(_without_adoption(VALID_COMPACT_NEWS), label="compact.md") == []
+    assert validate_report_text(_without_adoption(VALID_SKIP_CARD), label="skip.md") == []
+
+
+def test_adoption_section_required_when_recommending_adoption_or_test():
+    for action in ("小規模驗證", "立即採用"):
+        report = _without_adoption(VALID_FULL_V6).replace("**建議處理**：小規模驗證", f"**建議處理**：{action}")
+        errs = validate_report_text(report, label="full.md")
+        assert any("missing required section '## ⚡ Adoption Intelligence'" in e for e in errs)
+
+
+def test_accepts_only_the_known_scope_note_on_recommended_action():
+    scoped = VALID_COMPACT_NEWS.replace("**建議處理**：知道即可", "**建議處理**：知道即可（僅指系統改動）")
+    assert validate_report_text(scoped, label="scoped.md") == []
+    other = VALID_COMPACT_NEWS.replace("**建議處理**：知道即可", "**建議處理**：知道即可（隨便寫）")
+    assert any("invalid '**建議處理**'" in e for e in validate_report_text(other, label="other.md"))
+
+
 def test_detects_empty_table_and_empty_deep_dive():
     broken = VALID_COMPACT_NEWS.replace(
         "## 🧭 對我的意義",

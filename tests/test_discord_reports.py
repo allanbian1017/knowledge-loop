@@ -931,6 +931,65 @@ def test_v6_full_report_progressive_thread_split_and_table_grid(tmp_path):
     assert "Raw transcript text" not in full_text
 
 
+def test_v63_reader_answers_are_shown_once_and_still_feed_embeds(tmp_path):
+    """v6.3 answers carry the score and action; Discord must not print them a second time."""
+    web_dir = tmp_path / "reports" / "Website_2026_12_30"
+    web_dir.mkdir(parents=True)
+    (web_dir / "Essay_v63.md").write_text(
+        "# The Sample Essay\n\n"
+        "**中文主旨**：談如何替並行的目標排出先後。\n\n"
+        "## 🎯 30 秒理解\n\n"
+        "作者認為同時推進太多目標會讓每一個都變慢。\n\n"
+        "- **跟我有關嗎？** 3 / 5，目標清單並列五項。\n"
+        "- **要採取行動嗎？** 要，約 15 分鐘：替一個目標寫下取捨。\n"
+        "- **要收藏原文嗎？** 不用，重點都在下面。\n\n"
+        "🔗 [原文連結](https://example.com/essay)\n\n"
+        "## 💡 核心重點\n\n### 先決定誰讓步\n\n沒有寫下的順序會由急事決定。\n\n"
+        "## 🧭 對我的意義（Personal Relevance）\n\n- 清單沒有寫先後。\n\n"
+        "**可選的小行動（約 15 分鐘）**：在清單標出先暫停的目標。\n\n"
+        "## ⚖️ 證據邊界與來源資訊\n\n- 來源：Example Blog\n",
+        encoding="utf-8",
+    )
+
+    bundle = discover_daily_reports(tmp_path, "2026-12-30")
+    src = bundle.sources[0]
+    assert src.has_reader_answers is True
+    assert src.rating == "3 / 5"
+    assert src.next_step == "約 15 分鐘：替一個目標寫下取捨。"
+    assert src.source_url == "https://example.com/essay"
+
+    plans = build_daily_delivery_plan(bundle, mode="per_report", channel_type="forum")
+    joined = "\n".join(p.content or "" for p in plans)
+    assert joined.count("替一個目標寫下取捨") == 1
+    assert joined.count("3 / 5") == 1
+    assert "**要收藏原文嗎？** 不用" in joined
+    assert "https://example.com/essay" in joined
+    assert "**建議處理**" not in joined
+    assert "## 📚 知識庫收藏建議" not in joined
+    full = build_daily_delivery_plan(bundle, mode="full")
+    assert any(src.next_step in embed["description"] for p in full for embed in p.embeds)
+
+
+def test_reader_answers_use_only_summary_metadata_and_keep_v62_next_step(tmp_path):
+    report = tmp_path / "essay.md"
+    summary = (
+        "# Essay\n\n## 🎯 30 秒理解\n\n這篇文章談評分。\n\n"
+        "- **跟我有關嗎？** 3 / 5，與目前的閱讀主題有關。\n"
+        "- **要採取行動嗎？** 不用，現有做法已涵蓋。\n"
+        "- **要收藏原文嗎？** 不用，摘要就夠。\n"
+    )
+    report.write_text(summary + "\n## 💡 核心重點\n\n相關性評分與評分理由的用途不同。\n", encoding="utf-8")
+    current = parse_source_report(report, "Website", tmp_path)
+    assert current.has_reader_answers and current.rating == "3 / 5"
+    assert not current.next_step and not current.rating_reason
+
+    legacy = summary.replace("3 / 5，", "有，").replace("不用，現有做法已涵蓋", "要，先試一次")
+    report.write_text(legacy + "\n**相關性評分**：4 / 5\n**⚡ 建議下一步**：舊的步驟。\n", encoding="utf-8")
+    old = parse_source_report(report, "Website", tmp_path)
+    assert not old.has_reader_answers and old.rating == "4 / 5"
+    assert old.next_step == "舊的步驟。"
+
+
 def test_v6_skip_card_omits_optional_sections_and_empty_table(tmp_path):
     """1–2/5 Skip Card omits 💡, 📊, 🔍, and 📚 cleanly without empty headings."""
     nl_dir = tmp_path / "reports" / "Newsletter_2026_12_09"

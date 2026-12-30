@@ -1,6 +1,6 @@
 # Daily Distiller — Output Template (v3.0 — Comprehension-First Synthesis)
 
-Defines the output path, filename convention, and v3.0 Knowledge Distillation structure aligned with `content-summary` v6.0.
+Defines the output path, filename convention, and v3.0 Knowledge Distillation structure for `content-summary` v6.x.
 
 ---
 
@@ -65,6 +65,7 @@ Defines the output path, filename convention, and v3.0 Knowledge Distillation st
 
 - **跨來源證據限制**：[標註今日來源中屬於語音轉錄缺圖表、未經獨立驗證之基準數據、或僅為新聞快訊的邊界。]
 - **今日合成來源**：
-  - [Report Title 1](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 建議處理：`[處理建議]`）
-  - [Report Title 2](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 建議處理：`[處理建議]`）
+  <!-- v6.3 直接引用開頭的相關性分數與行動答案。舊報告依評分與實際下一步判斷。個人行動不列入高優先採用機會。 -->
+  - [Report Title 1](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 行動：`[要／不用]`）
+  - [Report Title 2](../<SourceType>_YYYY_MM_DD/<filename>.md)（相關性：`[N / 5]` · 行動：`[要／不用]`）
 ```

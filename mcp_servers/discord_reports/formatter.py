@@ -98,6 +98,8 @@ class SourceReport:
     is_v6: bool = False
     zh_subject: str = ""
     summary_30s: str = ""
+    # v6.3+: `summary_30s` already holds the score, action, and save answers
+    has_reader_answers: bool = field(default=False, kw_only=True)
     background_context: str = ""
     rating_reason: str = ""
     recommended_action: str = ""
@@ -711,7 +713,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
 
 
 def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceReport:
-    """Parse a v6.0, v5.x, or legacy individual source report with full section fidelity."""
+    """Parse a v6.x, v5.x, or legacy individual source report with full section fidelity."""
     raw = path.read_text(encoding="utf-8")
     raw_clean = _strip_html_comments(_strip_raw_content_details(raw))
     rel_path = path.relative_to(repo_root).as_posix()
@@ -779,6 +781,16 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
     rating_reason = _extract_tagged_line(raw_clean, ("評分理由",))
     recommended_action = _extract_tagged_line(raw_clean, ("建議處理",))
     next_step = _extract_tagged_line(raw_clean, ("⚡ 建議下一步", "⚡ 下一步", "⚡ 本週唯一行動"))
+
+    summary_text = "\n".join(summary_30s_raw_lines)
+    has_reader_answers = "**跟我有關嗎？**" in summary_text and "**相關性評分**" not in summary_text
+    if has_reader_answers:
+        rating_reason = recommended_action = ""
+        relevance = _extract_tagged_line(summary_text, ("**跟我有關嗎？**",))
+        score_match = re.match(r"([1-5])\s*/\s*5(?!\d)", relevance)
+        rating = f"{score_match.group(1)} / 5" if score_match else ""
+        action = _extract_tagged_line(summary_text, ("**要採取行動嗎？**",))
+        next_step = re.sub(r"^要[，,：:。\s]*", "", action) if action.startswith("要") else ""
 
     source_url: str | None = None
     source_line = _extract_tagged_line(raw_clean, ("🔗 來源", "原文連結", "🔗", "來源連結", "URL"))
@@ -917,6 +929,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         adoption_intelligence=adoption_intelligence,
         kb_recommendation=kb_recommendation,
         evidence_and_source=evidence_and_source,
+        has_reader_answers=has_reader_answers,
     )
 
 
@@ -1636,7 +1649,7 @@ def _build_markdown_source_post_plans(
             opener_parts.append(f"\n## 🎯 30 秒理解\n{src.summary_30s}")
 
         meta_bits: list[str] = []
-        if src.rating:
+        if src.rating and not src.has_reader_answers:
             meta_bits.append(f"**相關性評分**：{_format_discord_rating(src.rating)}")
         if src.recommended_action:
             meta_bits.append(f"**建議處理**：{src.recommended_action}")
@@ -1648,7 +1661,7 @@ def _build_markdown_source_post_plans(
             opener_parts.append("\n" + " · ".join(meta_bits))
         if src.rating_reason:
             opener_parts.append(f"**評分理由**：{src.rating_reason}")
-        if src.next_step:
+        if src.next_step and not src.has_reader_answers:
             opener_parts.append(f"**⚡ 建議下一步**：{src.next_step}")
 
         if src.key_points_markdown:
