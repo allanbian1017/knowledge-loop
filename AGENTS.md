@@ -29,6 +29,7 @@ Before reading or writing `data/` or `reports/`, resolve `$DATA_REPO` in this or
   - Sync implementation plans and tasks to `docs/rfc/` (using `docs/templates/rfc_template.md`) and `docs/plan/` (using `docs/templates/plan_template.md`).
   - Language settings are configured in `$DATA_REPO/data/lang_preferences.md` (defaulting to English). Use Preferred Conversation Language for all internal docs (RCAs, plans, RFCs) and conversation. Use Preferred Report Language strictly for external content summaries.
   - Use relative workspace links in committed repository documents (`docs/`, `.agents/`) rather than machine-specific local absolute paths.
+- **Pull Requests**: Write every PR description using the sections in `.github/pull_request_template.md`, including PRs opened through a CLI or API, which can skip the template.
 
 ---
 
