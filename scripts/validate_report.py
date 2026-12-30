@@ -4,6 +4,7 @@
 Checks 100% objective structural invariants (zero LLM tokens, zero prose/metaphor regexes):
 - Presence and canonical order of Section 8 headings matching the report's Value Tier
 - Zero empty sections (especially `📊 一張表看懂` and `🔍 深入解構`)
+- `⚡ Adoption Intelligence` present whenever `建議處理` recommends adopting or testing something
 - Valid `相關性評分` (1–5 / 5), `建議處理`, `採用決策`, and `是否值得收藏原文` enums
 - Presence of all 8 adoption fields on `ADOPT_NOW` / `EXPERIMENT` opportunity blocks
 - Valid source URL and zero leftover template placeholders
@@ -28,6 +29,9 @@ CANONICAL_SECTIONS: list[tuple[str, str]] = [
 ]
 
 VALID_RECOMMENDED_ACTIONS = frozenset({"立即採用", "小規模驗證", "收藏原文", "知道即可", "略過"})
+# `知道即可` judges system changes only; a report that also has a personal action may say so.
+SCOPED_RECOMMENDED_ACTIONS = {"知道即可（僅指系統改動）": "知道即可"}
+ACTIONS_REQUIRING_ADOPTION = frozenset({"立即採用", "小規模驗證"})
 VALID_ADOPTION_DECISIONS = frozenset({"ADOPT_NOW", "EXPERIMENT", "SAVE_FOR_LATER", "AWARENESS_ONLY", "SKIP"})
 VALID_KB_VERDICTS = frozenset({"值得收藏", "有條件收藏", "不需要收藏"})
 
@@ -155,7 +159,7 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
             )
 
     # 5. Always-required sections (all Value Tiers)
-    for req_key in ("summary_30s", "personal_relevance", "adoption", "evidence"):
+    for req_key in ("summary_30s", "personal_relevance", "evidence"):
         if req_key not in section_map:
             prefix = dict(CANONICAL_SECTIONS)[req_key]
             errors.append(f"{label}: missing required section '## {prefix}'")
@@ -187,6 +191,7 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
             errors.append(f"{label}: missing or empty '**評分理由**'")
 
         recommended_action = _extract_field_value(s30_body, "建議處理")
+        recommended_action = SCOPED_RECOMMENDED_ACTIONS.get(recommended_action, recommended_action)
         if recommended_action not in VALID_RECOMMENDED_ACTIONS:
             errors.append(
                 f"{label}: invalid '**建議處理**' ('{recommended_action}'); "
@@ -207,6 +212,12 @@ def validate_report_text(raw: str, *, label: str = "<string>") -> list[str]:
             errors.append(f"{label}: missing required section '## 💡 核心重點' for non-skip report")
         if "kb" not in section_map:
             errors.append(f"{label}: missing required section '## 📚 知識庫收藏建議' for non-skip report")
+
+    # `⚡ Adoption Intelligence` is optional unless the report recommends adopting or testing something
+    if recommended_action in ACTIONS_REQUIRING_ADOPTION and "adoption" not in section_map:
+        errors.append(
+            f"{label}: missing required section '## ⚡ Adoption Intelligence' for '**建議處理**：{recommended_action}'"
+        )
 
     # 8. Validate `📚 知識庫收藏建議` enum when present
     if "kb" in section_map:

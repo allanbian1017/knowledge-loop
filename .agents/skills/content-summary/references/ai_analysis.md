@@ -13,7 +13,7 @@ The human-readable `## 🧭 對我的意義（Personal Relevance）` and `## ⚡
 
 ---
 
-> The optional personal action in `🧭 對我的意義` (`summarise.md` Section 9.1) is report-only. It is not an adoption verdict and never enters the staging queue, even when the report has no `ADOPT_NOW` / `EXPERIMENT` item.
+> The findings and optional personal action in `🧭 對我的意義` (`summarise.md` Section 9.1), including any draft text, are report-only. The action is not an adoption verdict and never enters the staging queue, even when the report has no `ADOPT_NOW` / `EXPERIMENT` item.
 
 ---
 

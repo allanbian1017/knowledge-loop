@@ -182,6 +182,30 @@ def test_valid_full_compact_and_skip_reports_pass():
     assert validate_report_text(VALID_SKIP_CARD, label="skip.md") == []
 
 
+def _without_adoption(report: str) -> str:
+    start = report.index("## ⚡ Adoption Intelligence")
+    return report[:start] + report[report.index("\n## ", start) + 1 :]
+
+
+def test_adoption_section_optional_when_nothing_to_adopt():
+    assert validate_report_text(_without_adoption(VALID_COMPACT_NEWS), label="compact.md") == []
+    assert validate_report_text(_without_adoption(VALID_SKIP_CARD), label="skip.md") == []
+
+
+def test_adoption_section_required_when_recommending_adoption_or_test():
+    for action in ("小規模驗證", "立即採用"):
+        report = _without_adoption(VALID_FULL_V6).replace("**建議處理**：小規模驗證", f"**建議處理**：{action}")
+        errs = validate_report_text(report, label="full.md")
+        assert any("missing required section '## ⚡ Adoption Intelligence'" in e for e in errs)
+
+
+def test_accepts_only_the_known_scope_note_on_recommended_action():
+    scoped = VALID_COMPACT_NEWS.replace("**建議處理**：知道即可", "**建議處理**：知道即可（僅指系統改動）")
+    assert validate_report_text(scoped, label="scoped.md") == []
+    other = VALID_COMPACT_NEWS.replace("**建議處理**：知道即可", "**建議處理**：知道即可（隨便寫）")
+    assert any("invalid '**建議處理**'" in e for e in validate_report_text(other, label="other.md"))
+
+
 def test_detects_empty_table_and_empty_deep_dive():
     broken = VALID_COMPACT_NEWS.replace(
         "## 🧭 對我的意義",
