@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -504,7 +505,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert not dist_plan.inline_files
     assert dist_plan.content.count("## 📊 跨來源主題速覽") == 1
     assert "```" in dist_plan.content
-    assert "AI改測資且盲跑易走偏" in dist_plan.content.split("```")[-1]
+    assert "AI改測資且盲跑易走偏" in _grid_columns([dist_plan])[1]
 
     # Only Mermaid depends on Pillow.
     import mcp_servers.discord_reports.formatter as fmt_mod
@@ -1027,7 +1028,7 @@ def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
     assert "## 🔍 主題深入解構" in joined
     assert "## ⚖️ 證據邊界與來源清單" in joined
     assert not any(p.embeds for p in plans)
-    assert "- **驗證分工" in plans[0].content.split("```")[-1]
+    assert "驗證分工" in _grid_columns(plans[:1])[0]
 
 
 
@@ -1047,9 +1048,21 @@ def test_inline_tables_preserve_prose_links_and_code(tmp_path):
     assert "### Three cases\n```\n" in plans[0].content
     assert not any(p.embeds for p in plans)
     assert "After" in plans[2].content and "| x | y |" in plans[2].content
-    assert plans[0].content.endswith("```\n- **A|B**\n  - **Result**：[docs](<https://example.org>) / note")
+    assert plans[0].content.endswith("A|B  | docs / note\n```\n- [docs](<https://example.org>)")
     assert "two  | private" in plans[1].content and "../private.md" not in plans[1].content
     assert "review | test" in plans[3].content
+
+
+def _grid_columns(plans):
+    """Join each column of every grid, so wrapped cells can be compared with their source."""
+    columns = {}
+    for plan in plans:
+        for grid in (plan.content or "").split("```")[1::2]:
+            for line in grid.strip("\n").splitlines()[1:]:
+                if "-+-" not in line:
+                    for i, part in enumerate(re.split(r" \|(?: |$)", line)):
+                        columns[i] = columns.get(i, "") + "".join(part.split())
+    return columns
 
 
 def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
@@ -1063,44 +1076,43 @@ def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
     assert plans[0].thread_name and all(p.thread_name is None for p in plans[1:])
     assert all(not p.embeds and not p.files for p in plans)
     assert all(len(p.content.encode("utf-16-le")) <= 2 * MAX_CONTENT_CHARS for p in plans)
-    bullets = "\n".join(p.content.split("```")[-1].strip() for p in plans)
-    assert [line for line in bullets.splitlines() if line.startswith("- **k")] == [f"- **k{i}**" for i in range(26)]
-    assert all(f"- **k{i}**\n  - **Value**：v{i}\n" in bullets for i in range(26))
-    # A row that spans messages repeats its label so each message stands on its own.
-    continued = [p for p in plans if "🚀" in p.content.split("```")[-1]]
-    assert len(continued) > 1 and all("- **wide**\n" in p.content for p in continued)
-    assert bullets.count("🚀") == 3500
-    assert f"- **#28**\n  - **Key**：{long_name}\n  - **Value**：x" in bullets
-    assert bullets.endswith("- **#29**\n  - **Key**：—\n  - **Value**：tail")
+    grids = [p.content.split("```")[1] for p in plans if "```" in p.content]
+    assert len(grids) > 2 and all(g.strip().startswith("Key") for g in grids)
+    columns = _grid_columns(plans)
+    assert columns[0] == "".join(f"k{i}" for i in range(26)) + "wide" + long_name + "—"
+    assert columns[1] == "".join(f"v{i}" for i in range(26)) + huge + "xtail"
 
 
-def test_compact_table_uses_emphasis_and_keeps_all_details(tmp_path):
+def test_wide_table_keeps_every_cell_in_one_grid(tmp_path):
     path = tmp_path / "reports" / "Website_2026_12_30" / "practice.md"
     _write(path, (
         "# Practice\n\n## 📊 一張表看懂\n"
         "| 原則 | 例子 |\n|---|---|\n"
-        "| 讓**習慣**變簡單 | 先**寫一句**，再補上前因後果，最後整理成一段。 |\n"
-        "| **回饋** | **打勾**後就收工。 |\n"
+        "| 讓**習慣**變簡單 | 先**寫一句**，再補上前因後果；最後整理成一段（約百字）。 |\n"
+        "| **回饋** | • **打勾**後就收工<br>• 週末回顧 |\n"
     ))
     plan, = build_single_report_plan(path, tmp_path)
     assert not plan.embeds
     assert plan.content.endswith(
-        "```\n原則 | 例子\n-----+-------\n習慣 | 寫一句\n回饋 | 打勾\n```\n"
-        "- **讓習慣變簡單**\n  - **例子**：先**寫一句**，再補上前因後果，最後整理成一段。\n"
-        "- **回饋**\n  - **例子**：**打勾**後就收工。"
+        "## 📊 一張表看懂\n```\n"
+        "原則     | 例子\n"
+        "---------+----------------------------\n"
+        "讓習慣變 | 先寫一句，再補上前因後果；\n"
+        "簡單     | 最後整理成一段（約百字）。\n"
+        "---------+----------------------------\n"
+        "回饋     | • 打勾後就收工\n"
+        "         | • 週末回顧\n```"
     )
 
 
-def test_lists_inside_table_cells_become_nested_bullets(tmp_path):
-    path = tmp_path / "reports" / "Website_2026_12_30" / "lists.md"
-    _write(path, (
-        "# Lists\n\n## 📊 一張表看懂\n| 法則 | 做法 |\n|---|---|\n"
-        "| 提示 | • 把紙本筆記本固定放在書桌前顯眼的地方<br>• **清空**桌面上所有會分心的圖示 |\n"
-    ))
-    plan, = build_single_report_plan(path, tmp_path)
-    assert plan.content.endswith(
-        "- **提示**\n  - **做法**：\n    - 把紙本筆記本固定放在書桌前顯眼的地方\n    - **清空**桌面上所有會分心的圖示"
-    )
+def test_heading_moves_with_a_table_that_needs_its_own_message(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "heading.md"
+    rows = "".join(f"| 項目{i} | {'說明' * 40} |\n" for i in range(6))
+    _write(path, "# Heading\n\n## 🎯 30 秒理解\n\nShort\n\n## 💡 核心重點\n\n" + "前言" * 400 +
+           f"\n\n### 四個法則\n\n| 法則 | 做法 |\n|---|---|\n{rows}")
+    plans = build_single_report_plan(path, tmp_path)
+    assert plans[0].thread_name and "### 四個法則" not in plans[0].content
+    assert plans[1].content.startswith("### 四個法則\n```\n法則")
 
 
 def test_long_grid_repeats_header_and_keeps_rows_and_fences_intact(tmp_path):

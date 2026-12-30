@@ -1371,18 +1371,6 @@ def _units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
-def _split_units(text: str, limit: int) -> Iterator[str]:
-    start = used = 0
-    for index, char in enumerate(text):
-        size = 2 if ord(char) > 0xFFFF else 1
-        if used + size > limit:
-            yield text[start:index]
-            start = index
-            used = 0
-        used += size
-    yield text[start:]
-
-
 def _display_width(text: str) -> int:
     """Count wide CJK characters as two columns and combining marks as zero."""
     return sum(
@@ -1393,133 +1381,121 @@ def _display_width(text: str) -> int:
 
 
 def _grid_cell(cell: str) -> str:
-    # Code fences do not render Markdown. Keep links in the accompanying details.
+    # Code fences do not render Markdown. Clickable links go below the grid.
     text = _MD_LINK_RE.sub(r"\1", cell).replace("**", "").replace("`", "")
-    return " ".join(text.split()) or "—"
+    text = " ".join(text.split()) or "—"
+    # Line breaks arrive as " / ". Put each item of a list inside a cell on its own line.
+    return text.replace(" / • ", "\n• ")
 
 
 def _cell_lines(text: str, width: int) -> list[str]:
-    """Prefer a complete phrase over a cut-off sentence in the compact grid."""
-    if _display_width(text) <= width:
-        return [text]
-    lead = re.split(r" / |[：；。，（(]", text, maxsplit=1)[0].strip()
-    text = lead or text
-
+    """Wrap a cell without losing text, keeping words and punctuation together where they fit."""
+    if _display_width(text) > width:
+        # Start each clause on its own line so parallel examples stay distinct.
+        text = re.sub(r"；(?!\n|$)", "；\n", text)
     lines = []
-    while _display_width(text) > width:
-        last = len(lines) == 2
-        used = 0
-        for i, ch in enumerate(text):
-            used += _display_width(ch)
-            if used > width - int(last):
-                break
-        if last:
-            return [*lines, text[:i].rstrip() + "…"]
-        space = text.rfind(" ", 0, i + 1)
-        if space > 0 and _display_width(text[:space]) >= width // 2:
-            i = space
-        lines.append(text[:i].rstrip())
-        text = text[i:].lstrip()
-    return [*lines, text]
+    for line in text.split("\n"):
+        while _display_width(line) > width:
+            used = 0
+            for end, ch in enumerate(line):
+                used += _display_width(ch)
+                if used > width:
+                    break
+            end = max(end, 1)
+            cut = end
+            while cut > 0 and re.match(r"[!-~]{2}", line[cut - 1 : cut + 1]):
+                cut -= 1
+            cut = cut or end
+            while cut > 1 and (line[cut] in "，。、；：！？）」』》】％…" or line[cut - 1] in "（「『《【"):
+                cut -= 1
+            lines.append(line[:cut].rstrip())
+            line = line[cut:].lstrip()
+        lines.append(line)
+    return lines
 
 
-def _table_grid(table: Table, available: int) -> tuple[list[str], bool]:
-    """Keep a grid within the phone budget and repeat its header after page breaks."""
+def _column_widths(cells: list[list[str]]) -> list[int]:
+    """Fit the phone width, giving spare columns to whichever cell most shortens the table."""
+    columns = list(zip_longest(*cells, fillvalue="—"))
+    natural = [max(_display_width(line) for cell in col for line in cell.split("\n")) for col in columns]
+    natural = [max(1, width) for width in natural]
+    budget = max(TABLE_WIDTH - 3 * (len(columns) - 1), 2 * len(columns))
+    if sum(natural) <= budget:
+        return natural
+
+    # Four Chinese characters is the narrowest column that still reads as phrases.
+    # An even width avoids wasting half a character.
+    widths = [min(width, 8, max(2, budget // len(columns) // 2 * 2)) for width in natural]
+    heights = [[len(_cell_lines(cell, w)) for cell in col] for col, w in zip(columns, widths)]
+    while (spare := budget - sum(widths)) > 0:
+        best = None
+        for i, col in enumerate(columns):
+            if widths[i] >= natural[i]:
+                continue
+            step = min(2, spare, natural[i] - widths[i])
+            trial = [len(_cell_lines(cell, widths[i] + step)) for cell in col]
+            total = sum(map(max, zip(*heights[:i], trial, *heights[i + 1 :])))
+            score = (total, -natural[i] / widths[i])
+            if best is None or score < best[0]:
+                best = (score, i, step, trial)
+        if best is None:
+            break
+        _, i, step, heights[i] = best
+        widths[i] += step
+    return widths
+
+
+def _table_grid(table: Table, available: int) -> list[str]:
+    """Put every cell in one grid. Repeat the header after page breaks."""
     headers, rows = table
     cells = [[_grid_cell(c) for c in row] for row in [headers, *rows]]
+    widths = _column_widths(cells)
 
-    def column_widths() -> list[int]:
-        return [max(1, *map(_display_width, col)) for col in zip_longest(*cells, fillvalue="")]
-
-    widths = column_widths()
-    compact = sum(widths) + 3 * (len(widths) - 1) > TABLE_WIDTH
-    details = compact or any(
-        _URL_RE.search(c) or _MD_LINK_RE.search(c) for row in [headers, *rows] for c in row
-    )
-    if compact:
-        # Emphasis can supply a concise label without rewriting the detailed cells.
-        for row, values in zip(rows, cells[1:]):
-            for i, cell in enumerate(row):
-                emphasis = re.search(r"\*\*(.+?)\*\*", cell)
-                if emphasis:
-                    values[i] = _grid_cell(emphasis[1])
-        widths = column_widths()[:3]
-        budget = TABLE_WIDTH - 3 * (len(widths) - 1)
-        # Give short columns only the space they need, then share the rest.
-        for rank, i in enumerate(sorted(range(len(widths)), key=widths.__getitem__)):
-            widths[i] = min(widths[i], budget // (len(widths) - rank))
-            budget -= widths[i]
-
-    def render(row: list[str]) -> str:
+    def render(row: list[str]) -> list[str]:
         columns = [_cell_lines(row[i] if i < len(row) else "—", w) for i, w in enumerate(widths)]
-        lines = []
-        for parts in zip_longest(*columns, fillvalue=""):
-            padded = [s + " " * (w - _display_width(s)) for s, w in zip(parts, widths)]
-            lines.append(" | ".join(padded).rstrip())
-        return "\n".join(lines)
+        return [
+            " | ".join(s + " " * (w - _display_width(s)) for s, w in zip(parts, widths)).rstrip()
+            for parts in zip_longest(*columns, fillvalue="")
+        ]
 
     rule = "-+-".join("-" * width for width in widths)
-    header = render(cells[0]) + "\n" + rule
-    pages = []
-    page = header
+    header = "\n".join([*render(cells[0]), rule])
     entries = [render(row) for row in cells[1:]]
     # Keep a small comparison together even if it needs a separate message.
-    divider = f"\n{rule}\n" if any("\n" in entry for entry in entries) else "\n"
-    complete = f"```\n{header}\n{divider.join(entries)}\n```"
+    divider = f"\n{rule}\n" if any(len(entry) > 1 for entry in entries) else "\n"
+    complete = f"```\n{header}\n{divider.join(map(chr(10).join, entries))}\n```"
     if _units(complete) <= CHUNK_TARGET_CHARS:
-        return [complete], details
+        return [complete]
 
-    limit = available if _units(header + "\n" + entries[0]) + 8 <= available else CHUNK_TARGET_CHARS
+    pages = []
+    page = header
+    limit = available if _units("\n".join([header, *entries[0]])) + 8 <= available else CHUNK_TARGET_CHARS
     for entry in entries:
         separator = divider if page != header else "\n"
-        if _units(page + separator + entry) + 8 > limit:
+        if page != header and _units(page + separator + "\n".join(entry)) + 8 > limit:
             pages.append(f"```\n{page}\n```")
             limit = CHUNK_TARGET_CHARS
             page = header
             separator = "\n"
-        page += separator + entry
+        for line in entry:
+            # Only a row longer than a whole message is split.
+            if _units(page + separator + line) + 8 > limit:
+                pages.append(f"```\n{page}\n```")
+                limit = CHUNK_TARGET_CHARS
+                page = header
+            page += separator + line
+            separator = "\n"
     pages.append(f"```\n{page}\n```")
-    return pages, details
+    return pages
 
 
-def _table_bullets(table: Table, available: int) -> list[str]:
-    """List each row once, with its columns nested below. Repeat the row label after a page break."""
-    headers, rows = table
-    pages = []
-    page = ""
-    limit = available
-    for number, row in enumerate(rows, 1):
-        label = row[0].replace("**", "")
-        first = 1
-        if not label or len(row) == 1 or _units(label) > MAX_FIELD_NAME:
-            label = f"#{number}"
-            first = 0
-        parent = f"- **{label}**"
-        items = []
-        for i in range(first, max(len(row), len(headers))):
-            header = headers[i].replace("**", "") if i < len(headers) else ""
-            value = row[i] if i < len(row) and row[i] else "—"
-            if value.startswith("• ") and " / • " in value:
-                # Line breaks arrive as " / ". Give a list inside a cell its own level.
-                value = "\n    - ".join(["", *value[2:].split(" / • ")])
-            text = f"  - **{header}**：{value}" if header else f"  - {value}"
-            pieces = _split_units(text, CHUNK_TARGET_CHARS - _units(parent) - 5)
-            items.extend(piece if n == 0 else f"    {piece}" for n, piece in enumerate(pieces))
-
-        entry = "\n".join([parent, *items])
-        if _units(page) + 1 + _units(entry) <= limit:
-            page = f"{page}\n{entry}" if page else entry
-            continue
-        # Start a page rather than splitting a row, unless the row needs more than one.
-        pages.append(page)
-        limit = CHUNK_TARGET_CHARS
-        page = parent
-        for item in items:
-            if _units(page) + 1 + _units(item) > limit and page != parent:
-                pages.append(page)
-                page = parent
-            page += "\n" + item
-    return [*pages, page]
+def _table_links(table: Table) -> str:
+    """List the links a code block cannot make clickable."""
+    links = []
+    for cell in (c for row in [table[0], *table[1]] for c in row):
+        links.extend(m[0] for m in _MD_LINK_RE.finditer(cell))
+        links.extend(f"<{url}>" for url in _URL_RE.findall(_MD_LINK_RE.sub("", cell)))
+    return "\n".join(f"- {link}" for link in dict.fromkeys(links))
 
 
 def _overview_markdown(report: SourceReport | DistillationReport) -> str:
@@ -1534,7 +1510,7 @@ def _overview_markdown(report: SourceReport | DistillationReport) -> str:
 
 
 def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
-    """Keep prose, table grids and row details in reading order."""
+    """Keep prose and table grids in reading order."""
     plans = []
     for block in _markdown_blocks(text):
         if isinstance(block, str):
@@ -1545,18 +1521,26 @@ def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
         previous = plans[-1] if plans else None
         prefix = previous.content + "\n" if previous and previous.content else ""
         available = CHUNK_TARGET_CHARS - _units(prefix)
-        pages, details = _table_grid(block, available)
+        pages = _table_grid(block, available)
         for i, page in enumerate(pages):
             if i == 0 and previous and _units(page) <= available:
                 plans[-1] = replace(previous, content=prefix + page)
             else:
+                if i == 0 and previous:
+                    # Move a heading along with the table it introduces.
+                    body, _, heading = previous.content.rpartition("\n")
+                    if heading.startswith("#") and _units(f"{heading}\n{page}") <= MAX_CONTENT_CHARS:
+                        page = f"{heading}\n{page}"
+                        plans.pop()
+                        if body.strip():
+                            plans.append(replace(previous, content=body.rstrip()))
                 plans.append(DiscordMessagePlan(content=page, embeds=[], files=[]))
-        if details:
-            grid = plans[-1]
-            first, *rest = _table_bullets(block, CHUNK_TARGET_CHARS - _units(grid.content) - 1)
-            if first:
-                plans[-1] = replace(grid, content=f"{grid.content}\n{first}")
-            plans.extend(DiscordMessagePlan(content=page, embeds=[], files=[]) for page in rest)
+        for chunk in chunk_text(_table_links(block)):
+            last = plans[-1]
+            if _units(last.content) + 1 + _units(chunk) <= CHUNK_TARGET_CHARS:
+                plans[-1] = replace(last, content=f"{last.content}\n{chunk}")
+            else:
+                plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
     return plans
 
 
