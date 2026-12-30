@@ -2,6 +2,7 @@
 workspace.local.env
 repos.local.md
 *.code-workspace
+*auth*.json
 
 # Optional single-repo local data/outputs (use a separate private Data Repo in production)
 /data/

@@ -7,7 +7,7 @@ description: "Fetch a generic website URL and produce a summary report in the co
 
 Full lifecycle for a single website task: fetch via Jina Reader → summarise → write report → append suggestion → mark done.
 
-> **Prerequisites**: Network access to `r.jina.ai`. For Google Tasks API calls, refer to `../gws-tasks/SKILL.md`.
+> **Prerequisites**: Network access to `r.jina.ai`; `agent-browser` (headed mode by default, optional `$DATA_REPO/data/x-auth.json` for login-gated posts) for `x.com` / `twitter.com` URLs. For Google Tasks API calls, refer to `../gws-tasks/SKILL.md`.
 
 ## Parameters
 
@@ -23,6 +23,24 @@ Full lifecycle for a single website task: fetch via Jina Reader → summarise �
 ## Procedure
 
 ### Step 1 — Fetch the website content
+
+#### Step 1a — X (`x.com` / `twitter.com`) URLs (Headed `agent-browser`, Optional Auth)
+
+If `WEBSITE_URL` has hostname `x.com`, `www.x.com`, `mobile.x.com`, `twitter.com`, `www.twitter.com`, or `mobile.twitter.com`, do **not** call Jina Reader (`r.jina.ai` hits X's login wall on `/status/` and error shells on `/article/`). Instead, run the deterministic browser fetcher (uses `--headed` by default to avoid X's headless HTTP 403 block, and automatically loads `$DATA_REPO/data/x-auth.json` or a configured profile if present):
+
+```bash
+python3 scripts/fetch_x.py "<WEBSITE_URL>" --output ".tmp/fetch_x_<TASK_ID>.md" --json
+```
+
+Inspect the JSON result:
+- `status == "ok"`: Read `.tmp/fetch_x_<TASK_ID>.md` and proceed directly to **Step 2**.
+- `status == "auth_missing"` or `status == "auth_expired"`: **Fail fast** — do NOT retry Jina or unauthenticated headless scraping, and do NOT mark the Google Task as completed. Log:
+  ```
+  ⚠️ Skipping '<title>': X auth required (<status>). Run `python3 scripts/fetch_x.py --login` to save $DATA_REPO/data/x-auth.json.
+  ```
+- Any other non-ok status (`error_page`, `navigation_failed`, `empty_content`): Log the `reason` and skip without marking the task as completed.
+
+#### Step 1b — All Other Websites (Jina Reader + `content-cleaner` fallback)
 
 Prepend `https://r.jina.ai/` to the target URL and fetch using `read_url_content`:
 
@@ -84,6 +102,8 @@ Log: `"✅ Task '<title>' marked as completed. Report saved to $DATA_REPO/report
 ---
 
 ## Troubleshooting
+
+**X (`x.com`) returns `auth_missing` or `auth_expired`**: Run `python3 scripts/fetch_x.py --login` once to sign in to X in a headed browser and save `$DATA_REPO/data/x-auth.json` (mode `0600`, gitignored), or run `python3 scripts/fetch_x.py --import-chrome` when Chrome is running with `--remote-debugging-port=9222`. If X rejects headless mode even with saved state, set `X_BROWSER_HEADED=true` in `workspace.local.env` or pass `--headed`.
 
 **Jina returns empty or garbled content**: Dynamic React/SPA sites may not render well. Fall back to `content-cleaner` and proceed with whatever text is extracted.
 

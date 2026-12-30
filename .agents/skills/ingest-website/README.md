@@ -33,8 +33,9 @@ ingest-website/
 
 ## Dependencies
 
-- `web-to-markdown` / Jina Reader (`r.jina.ai`) — primary content fetch mechanism.
-- `content-cleaner` — fallback for sites that don't render well in Jina.
+- `web-to-markdown` / Jina Reader (`r.jina.ai`) — primary content fetch mechanism for generic websites.
+- `scripts/fetch_x.py` + `agent-browser` — authenticated browser fetch path for `x.com` / `twitter.com` `/status/` posts and `/article/` pages.
+- `content-cleaner` — fallback for generic sites that don't render well in Jina.
 - `content-summary` — shared summarisation rules, AI analysis definitions, suggestion log format, filename rules.
 - `gws-tasks` — marking the Google Task as completed via `gws tasks tasks patch`.
 
@@ -64,6 +65,7 @@ reports/
 | v1.1.0 | 2026-06-16 | Made output language globally configurable, defaulting to English and preferring Traditional Chinese. |
 | v1.2.0 | 2026-07-24 | Added optional `SuggestionOutputPath` parameter. When provided by `daily-workflow` parallel dispatch, passes through to `suggestion_log.md` to write to a per-subagent staging file instead of the default location (RFC: parallel-content-processing). |
 | v1.3.0 | 2026-11-24 | Aligned Website metadata with `content-summary` v5.0 Answer-First Pyramid, placing `Domain` and publish date inside the collapsed `🧭 對我的意義與來源資訊` footer block without duplicating URL/date lines (RFC: content-summary-v5-reader-first.md, ADR-0001). |
+| v1.4.0 | 2026-12-30 | Added authenticated `agent-browser` X fetch path (`scripts/fetch_x.py`) for `x.com` / `twitter.com` `/status/` and `/article/` URLs with fail-fast auth checking and profile lock serialization (RCA: `docs/rca/ingest_website_rca_2026-12-30_V1.md`, ADR-0002). |
 
 ## Architecture Decisions
 
@@ -76,6 +78,18 @@ reports/
 **Decision**: Populate Website-specific `Domain` (and optional publish date) inside the collapsed `🧭 對我的意義與來源資訊` footer block defined in `content-summary` v5.0 so line 1 starts directly with `🎯 一句話結論`.
 
 **Consequences**: Zero top-of-file metadata clutter and no duplicate URL/timestamp lines.
+
+### ADR-0002: Authenticated `agent-browser` Fetch Path for X (`x.com` / `twitter.com`)
+
+**Status**: Accepted · **Date**: 2026-12-30
+
+**Context**: As documented in [ingest_website_rca_2026-12-30_V1.md](../../../docs/rca/ingest_website_rca_2026-12-30_V1.md), X began redirecting `twitter.com` URLs to `x.com` with logged-out login walls on `/status/` pages and error shells on `/article/` pages, causing 7/7 X URLs to fail across both Jina Reader (`r.jina.ai`) and unauthenticated `content-cleaner` / `agent-browser`. Official X oEmbed returned `HTTP 404` for `/article/` URLs and stub links for article-wrapping posts.
+
+**Decision**: Route `x.com` / `twitter.com` URLs in Step 1a directly to a deterministic `scripts/fetch_x.py` adapter backed by headed `agent-browser` (defaulting to `--headed` because headless Chromium receives `HTTP 403` on `x.com`, while headed Chromium loads public `/status/` and `/article/` pages directly without requiring login). Automatically load user-authenticated state (`$DATA_REPO/data/x-auth.json`, gitignored, mode `0600`) or a persistent profile (`X_BROWSER_PROFILE` / `~/.agent-browser/x-profile`, serialized with a file lock) when configured for login-gated posts, and fail fast with actionable `--login` instructions if a page hits a login wall.
+
+**Trade-offs & Consequences**:
+- **Pros**: $0 API cost; renders full `/status/` threads and `/article/` long-form pages; parallel-safe when using `--state x-auth.json`; strictly uses documented, user-authenticated access without bypassing auth controls.
+- **Cons**: Requires one-time manual sign-in (`python3 scripts/fetch_x.py --login` or `--import-chrome`) and periodic refresh when X session cookies expire; if X blocks headless Chromium on a given network, users can enable `X_BROWSER_HEADED=true` in `workspace.local.env`.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.

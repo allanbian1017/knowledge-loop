@@ -24,7 +24,7 @@ Generic macOS, sandbox, and CLI environment failures and workarounds. Read at se
 ## content_ingestion
 - **[Threads login wall]**: Posts redirect to login/invalid_post page — `threads-auth.json` is missing or expired → Skip or use Jina Reader for public post extraction.
 - **[Cloudflare 403]**: Headless scraping blocked by WAF bot protection → Fall back to web search or manual copy.
-- **[X/Twitter login wall]**: Direct `x.com` URLs fail on Jina Reader with 403 / login wall → Rewrite URL to `twitter.com` when fetching via Jina Reader (`https://r.jina.ai/https://twitter.com/...`).
+- **[X/Twitter login wall & headless 403]**: Direct `x.com` and rewritten `twitter.com` URLs fail on Jina Reader (`## Log in or sign up for X` on `/status/`, `## Something went wrong` on `/article/`) and headless `agent-browser` (`HTTP 403` / `ERR_HTTP_RESPONSE_CODE_FAILURE`) as of 2026-12-30, while headed `agent-browser` loads public `/status/` and `/article/` pages directly without login → Route `x.com`/`twitter.com` URLs through `python3 scripts/fetch_x.py` (uses `--headed` by default; optionally loads `$DATA_REPO/data/x-auth.json` saved via `--login` or `--import-chrome` for login-gated posts).
 
 ## shell
 - **[Backticks in zsh double quotes]**: Double-quoted patterns containing backticks trigger command substitution in zsh → Use single quotes for patterns containing backticks.
