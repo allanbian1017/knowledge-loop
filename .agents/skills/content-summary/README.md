@@ -21,7 +21,7 @@ content-summary/
 ├── SKILL.md                        # Index of reference files and when to use them
 ├── README.md                       # This file
 └── references/
-    ├── output_template.md          # Standard v6.0 report structure (Information Radar & Adoption Intelligence)
+    ├── output_template.md          # Standard v6.1 report structure (Information Radar & Adoption Intelligence)
     ├── summarise.md                # Comprehension-first rules, context-before-terminology, 7 narratives, and scoring/adoption guardrails
     ├── ai_analysis.md              # Personal context grounding and 2-axis Adoption Verdict x Action Archetype staging
     ├── suggestion_log.md           # JSON staging format for $DATA_REPO/data/suggestions_pending/
@@ -75,6 +75,7 @@ This skill has no trigger phrases. It has no executable procedure. If you find y
 | v5.2.0 | 2026-12-03 | Decoupled report-level `⚡ 下一步` from `ai_analysis.md` backlog archetypes (ADR-0013): omitted `⚡ 下一步` on `★☆☆☆☆–★★☆☆☆` reports, forbade bare `"純觀念吸收，無需待辦"` on `★★★★☆–★★★★★` reports, introduced 4 report-level action modes while keeping `suggestions_pending.md` strict, and removed the `>` blockquote prefix from `**🎯 一句話結論**` so viewers render it at full contrast. |
 | v5.3.0 | 2026-12-03 | Upgraded `output_template.md` and `summarise.md` to Problem-First Answer Pyramid (ADR-0014; [RCA 2026-12-03 V1](../../../docs/rca/content_summary_rca_2026-12-03_V1.md)) while keeping v5.2's full-contrast `**🎯 一句話結論**` and rating-gated `⚡ 下一步` intact: replaced ≤45-char solution slogans in `💡 核心重點` with paired `卡在哪 → 怎麼解` bullets (zero solution jargon inside problem descriptions), added conditional single-topic `🎯 先看懂背景` with Zone A+ illustrative scenario disclosure, enforced `1 coherent story = 1 bullet` on multi-story digests, required an observable problem column in `📊 一張表看懂`, and upgraded `<details>` accordions to step-by-step `🔍 失敗現場還原` traces. |
 | v6.0.0 | 2026-12-09 | Replaced v5.3 compression-first pyramid with **Information Radar & Knowledge Adoption Intelligence** (ADR-0015; [RCA 2026-12-09 V1](../../../docs/rca/daily_workflow_rca_2026-12-09_V1.md), [Plan](../../../docs/plan/information-radar-v6-adoption-intelligence-plan.md)): inverted priority to comprehension-first (`Semantic clarity > Causal completeness > Source fidelity > Information density > Brevity`), removed `≤45 char` and `ADR-0013` oral/note-drill mandates, introduced 3-tier Adaptive Value Minimalism, 7 source-adaptive narratives, visible top-level `🧭 對我的意義` + 8-field `⚡ Adoption Intelligence` (with Go/No-Go on `EXPERIMENT`) + 4-field `📚 知識庫收藏建議`, unified multi-story newsletters, added `$DATA_REPO/data/system_context.md` grounding + 2-axis Adoption Verdict × Action Archetype staging, and added GWT `evals/evals.json`. |
+| v6.1.0 | 2026-12-30 | Made reports apply the source to the reader (ADR-0016): `🎯 30 秒理解` opens with a one-sentence `**結論**` holding the whole verdict, which later sections no longer repeat; new Section 9.1 in `summarise.md` allows at most one optional, report-only personal action in `🧭 對我的意義`, with plain wording that separates it from the system-level labels; `⚖️ 證據邊界與來源資訊` reduced to one source line plus one to three trust-relevant limits. Section headings, enums, and the staging contract are unchanged. |
 
 ## Architecture Decisions
 
@@ -254,6 +255,20 @@ This skill has no trigger phrases. It has no executable procedure. If you find y
 4. **Single Source of Truth in Worker Personas**: Strip duplicated formatting micro-caps from `.agents/agents/*_worker.md` so workers delegate strictly to `content-summary` v6.0.
 
 **Consequences**: First-pass comprehension improves without sacrificing technical precision, low-value noise collapses cleanly to skip cards, non-actionable items no longer manufacture study drills, and worker personas stop drifting from shared rules. Historical v5.x reports remain untouched (forward-only migration).
+
+### ADR-0016: Apply the Main Idea to the Reader, State the Verdict Once (v6.1)
+
+**Status**: Accepted · **Date**: 2026-12-30 (Amends ADR-0015)
+
+**Context**: A with-skill versus no-skill comparison (three runs per side, one blind reader) on one newsletter and the full article behind it showed that v6.0 reports were accurate but less useful than unguided ones. Given the full article, all three v6.0 reports explained its main idea and then concluded there was nothing to do, while all three unguided reports applied the same idea to the reader's own goals file. The adoption rules only recognised improvements to existing projects, systems, or workflows, so goals had no place in the report. The relevance, action, and save verdicts were also spread over three or four sections, and source bookkeeping took over a third of the shortest reports.
+
+**Options**: (A) loosen the `ADOPT_NOW` / `EXPERIMENT` criteria to admit personal goals; (B) require a personal action on every report above a score threshold; (C) add an optional, report-only personal action next to the unchanged verdicts.
+
+**Decision**: (C). (A) would push personal exercises into the engineering suggestion queue. (B) repeats ADR-0013, where a required action turned 65.7% of next steps into generic drills. Section 9.1 is therefore a permission with a different-reader test, not a quota. The verdict moves to one `**結論**` line at the top, and the evidence section keeps only what changes trust.
+
+**Consequences**: Personal actions stay out of `suggestions_pending`. Headings and enum lines are kept because `scripts/validate_report.py` and the Discord formatter read them, so neither needs a code change. The main risk is filler actions returning; evals `cs-v6-06` and `cs-v6-07` cover both directions.
+
+**Retest**: On two articles, blind readers ranked all three v6.1 reports above all three v6.0 reports each time (mean 21.0 versus 17.7 out of 25), but still below the unguided reports (22.2). On a control article with no link to the reader's files, none of three v6.1 reports proposed an action. Readers also found `知道即可` / `AWARENESS_ONLY` contradictory next to a recommended personal action, and the action told three times; the rules now scope the labels to system changes and give the verdict, next step, and `🧭` one job each (added after this retest, so not part of its scores). One open point: on the technical article v6.0 staged an engineering `EXPERIMENT` in two of three runs where v6.1 staged none. The evidence is small: few sources, and graders from the same model family as the writers.
 
 ### ADR (Portable Data Repo Separation)
 - **Decision**: Parameterized data/report paths to `$DATA_REPO/...` and removed all machine-specific absolute paths so this skill runs cleanly from the public `knowledge-loop` knowledge-loop against any user's private Data Repo on macOS.
