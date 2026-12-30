@@ -17,6 +17,8 @@ Table = tuple[list[str], list[list[str]]]
 MAX_CONTENT_CHARS = 2000
 CHUNK_TARGET_CHARS = 1900
 TABLE_WIDTH = 34  # Latin characters that fit a narrow Discord panel; an Android phone fits 36.
+# Extra lines a table may grow by to keep one more English word whole.
+SPLIT_WORD_COST = 5
 # Discord draws a CJK character 1.67 Latin columns wide on desktop and 1.57 on Android.
 CJK_WIDTHS = (5 / 3, 1.57)
 
@@ -1417,6 +1419,15 @@ def _grid_cell(cell: str) -> str:
     return text.replace(" / • ", "\n• ")
 
 
+# Compound names may wrap after a hyphen, underscore or slash. Dates and options stay whole.
+_WORD_BREAK_RE = re.compile(r"(?<=[A-Za-z0-9][-_/])(?=[A-Za-z])")
+
+
+def _word_widths(text: str) -> list[int]:
+    """Measure the Latin pieces that should not be split across lines."""
+    return [_display_width(part) for run in re.findall(r"[!-~]+", text) for part in _WORD_BREAK_RE.split(run)]
+
+
 def _cell_lines(text: str, width: int) -> list[str]:
     """Wrap a cell without losing text, keeping words and punctuation together where they fit."""
     if _display_width(text) > width:
@@ -1432,7 +1443,7 @@ def _cell_lines(text: str, width: int) -> list[str]:
                     break
             end = max(end, 1)
             cut = end
-            while cut > 0 and re.match(r"[!-~]{2}", line[cut - 1 : cut + 1]):
+            while cut > 0 and re.match(r"[!-~]{2}", line[cut - 1 : cut + 1]) and not _WORD_BREAK_RE.match(line, cut):
                 cut -= 1
             cut = cut or end
             while cut > 1 and (line[cut] in "，。、；：！？）」』》】％…" or line[cut - 1] in "（「『《【"):
@@ -1444,7 +1455,7 @@ def _cell_lines(text: str, width: int) -> list[str]:
 
 
 def _column_widths(cells: list[list[str]]) -> list[int]:
-    """Fit the table width, giving spare room to whichever column most shortens the table."""
+    """Fit the table width, giving spare room to the columns that need it to stay short and keep words whole."""
     columns = list(zip_longest(*cells, fillvalue="—"))
     natural = [max(_display_width(line) for cell in col for line in cell.split("\n")) for col in columns]
     natural = [max(1, width) for width in natural]
@@ -1453,25 +1464,36 @@ def _column_widths(cells: list[list[str]]) -> list[int]:
     if sum(natural) <= budget:
         return natural
 
+    words = [[width for cell in col for width in _word_widths(cell)] for col in columns]
+
+    def layout(i: int, width: int) -> tuple[list[int], int]:
+        """Return the line count of each cell, and how many words the width would split."""
+        return [len(_cell_lines(cell, width)) for cell in columns[i]], sum(word > width for word in words[i])
+
+    def cost(layouts: list[tuple[list[int], int]]) -> int:
+        height = sum(map(max, zip(*(heights for heights, _ in layouts))))
+        return height + SPLIT_WORD_COST * sum(splits for _, splits in layouts)
+
     # Four Chinese characters is the narrowest column that still reads as phrases.
-    # Widths are multiples of one Chinese character so no part of it is wasted.
     widths = [min(width, 20, budget // len(columns) // 5 * 5) for width in natural]
-    heights = [[len(_cell_lines(cell, w)) for cell in col] for col, w in zip(columns, widths)]
+    layouts = [layout(i, width) for i, width in enumerate(widths)]
     while (spare := budget - sum(widths)) > 0:
+        current = cost(layouts)
         best = None
-        for i, col in enumerate(columns):
-            if widths[i] >= natural[i]:
+        for i, width in enumerate(widths):
+            if width >= natural[i]:
                 continue
-            step = min(5, spare, natural[i] - widths[i])
-            trial = [len(_cell_lines(cell, widths[i] + step)) for cell in col]
-            total = sum(map(max, zip(*heights[:i], trial, *heights[i + 1 :])))
-            score = (total, -natural[i] / widths[i])
-            if best is None or score < best[0]:
-                best = (score, i, step, trial)
+            # Try one more Chinese character, or enough room for a whole word.
+            top = min(natural[i], width + spare)
+            for wider in {min(width + 5, top), *(word for word in words[i] if width < word <= top)}:
+                trial = layout(i, wider)
+                saved = current - cost([*layouts[:i], trial, *layouts[i + 1 :]])
+                score = (saved / (wider - width), natural[i] / width, -wider)
+                if best is None or score > best[0]:
+                    best = (score, i, wider, trial)
         if best is None:
             break
-        _, i, step, heights[i] = best
-        widths[i] += step
+        _, i, widths[i], layouts[i] = best
     return widths
 
 

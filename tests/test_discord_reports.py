@@ -1126,6 +1126,20 @@ def test_grid_separators_line_up_at_discord_character_widths(tmp_path):
             assert max(column) - min(column) <= 1
 
 
+def test_grid_wraps_compound_names_at_hyphens_instead_of_mid_word(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "patterns.md"
+    _write(path, (
+        "# Patterns\n\n## 📊 一張表看懂\n| 模式 | 怎麼運作 | 什麼時候用 |\n|---|---|---|\n"
+        "| Orchestrator-workers | 主要的 LLM 拆解任務並分派出去 | 事先無法預測需要哪些子任務 |\n"
+        "| Evaluator-optimizer | 一個 LLM 產生，另一個評估，反覆修改 | 標準明確，而且修改後真的會變好 |\n"
+        "| 2026-12-30 | 記錄日期 | 日期不能拆開 |\n"
+    ))
+    plan, = build_single_report_plan(path, tmp_path)
+    grid = plan.content.split("```")[1]
+    pieces = {word for word in re.findall(r"[!-{}~]+", grid) if word.strip("-")}
+    assert pieces == {"Orchestrator-", "workers", "Evaluator-", "optimizer", "LLM", "2026-12-30"}
+
+
 def test_heading_moves_with_a_table_that_needs_its_own_message(tmp_path):
     path = tmp_path / "reports" / "Website_2026_12_30" / "heading.md"
     rows = "".join(f"| 項目{i} | {'說明' * 40} |\n" for i in range(5))

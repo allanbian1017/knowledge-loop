@@ -93,10 +93,15 @@ Accepted 2026-12-30. Supersedes the preview and detail fields of ADR-0007 and AD
 
 Accepted 2026-12-30. Amends ADR-0008 and ADR-0009. Those layouts assumed that a Chinese character is exactly two Latin columns wide. Ruler screenshots showed 1.67 on desktop and 1.57 on Android, so separators drifted by up to 4.7 columns. A narrow desktop panel fits 34 Latin characters and the Android phone fits 36, so the 38-column rule also wrapped. Limit tables to 34 columns. Pad with full-width spaces for missing Chinese characters and ordinary spaces for missing Latin ones, which holds at both ratios. Rows mixing both scripts can still drift by about one column. Draw row rules without `+` marks, because dashes and Chinese text scale differently. Other phones and fonts are unmeasured.
 
+### ADR-0011 — Keep English words whole in narrow columns
+
+Accepted 2026-12-30. Amends ADR-0009. Column widths were chosen only to make the table shorter, so names such as `Evaluator-optimizer` broke mid-word into three lines. Let compound names wrap after a hyphen, underscore or slash, and count each split word as five extra lines when choosing widths. Dates stay whole. Across 19 tables from 13 reports, split words fell from 21 to 7 and total height rose from 571 to 584 lines. One table rose from 21 to 27 lines. Setting a fixed minimum width per column was rejected because it made a dense table 61 lines taller. A word can still split when it is too long to fit beside readable columns, such as `Parallelization` in a three-column table.
+
 ## Changelog
 
 | Version | Date | Change Summary |
 |---|---|---|
+| v1.4.4 | 2026-12-30 | Wrap compound names at hyphens and widen columns to keep English words whole (ADR-0011). |
 | v1.4.3 | 2026-12-30 | Align columns using measured Discord character widths and limit tables to 34 columns (ADR-0010). |
 | v1.4.2 | 2026-12-30 | Show the full text of every table in one wrapped grid, with links listed below (ADR-0009). |
 | v1.4.1 | 2026-12-30 | Align compact tables in code blocks and keep full details for wide or linked tables (ADR-0008). |
