@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import httpx
@@ -482,8 +483,8 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert thread_openers[0].inline_files == []
     assert not thread_openers[0].embeds
     assert (
-        "```\n層級   | 痛點   | 解法     | 代價\n"
-        "-------+--------+----------+-------\n"
+        "```\n層級\u3000 | 痛點\u3000 | 解法\u3000\u3000 | 代價\n"
+        "-------------------------------\n"
         "亮工廠 | 審查累 | 先審計畫 | 省時間\n```"
     ) in src_opener
 
@@ -921,7 +922,7 @@ def test_v6_full_report_progressive_thread_split_and_table_grid(tmp_path):
     assert "### 編譯與既有測試全過，不代表遷移真的完成" in full_text
     assert full_text.count("## 📊 一張表看懂") == 1
     assert not any(p.embeds for p in plans)
-    assert "遷移 Skill＋規則 | 高     | 低" in full_text
+    assert "遷移 Skill＋規則 | 高" in full_text
     assert "## 🔍 深入解構" in full_text
     assert "## 🧭 對我的意義（Personal Relevance）" in full_text
     assert "## ⚡ Adoption Intelligence｜如何採用" in full_text
@@ -1059,7 +1060,7 @@ def _grid_columns(plans):
     for plan in plans:
         for grid in (plan.content or "").split("```")[1::2]:
             for line in grid.strip("\n").splitlines()[1:]:
-                if "-+-" not in line:
+                if set(line) != {"-"}:
                     for i, part in enumerate(re.split(r" \|(?: |$)", line)):
                         columns[i] = columns.get(i, "") + "".join(part.split())
     return columns
@@ -1095,20 +1096,40 @@ def test_wide_table_keeps_every_cell_in_one_grid(tmp_path):
     assert not plan.embeds
     assert plan.content.endswith(
         "## 📊 一張表看懂\n```\n"
-        "原則     | 例子\n"
-        "---------+----------------------------\n"
+        "原則\u3000\u3000 | 例子\n"
+        "--------------------------------\n"
         "讓習慣變 | 先寫一句，再補上前因後果；\n"
-        "簡單     | 最後整理成一段（約百字）。\n"
-        "---------+----------------------------\n"
-        "回饋     | • 打勾後就收工\n"
-        "         | • 週末回顧\n```"
+        "簡單\u3000\u3000 | 最後整理成一段（約百字）。\n"
+        "--------------------------------\n"
+        "回饋\u3000\u3000 | • 打勾後就收工\n"
+        "\u3000\u3000\u3000\u3000 | • 週末回顧\n```"
     )
+
+
+def test_grid_separators_line_up_at_discord_character_widths(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "mixed.md"
+    _write(path, (
+        "# Mixed\n\n## 📊 一張表看懂\n| 法則 | Tool | 做法 |\n|---|---|---|\n"
+        "| 1. 讓提示顯而易見 | Heptabase 筆記 | 將 Windows 11 桌面清空，只留瀏覽器 Edge 與筆記軟體 |\n"
+        "| 行動 | App | 每天寫 100 字；喝完咖啡後立刻寫幾句筆記 |\n"
+    ))
+    plan, = build_single_report_plan(path, tmp_path)
+    lines = plan.content.split("```")[1].strip().splitlines()
+    # Measured in Discord on desktop and Android, relative to one Latin character.
+    for ratio in (5 / 3, 1.57):
+        def width(text):
+            return sum(ratio if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
+
+        assert max(map(width, lines)) <= 34.5
+        positions = [[width(line[:m.start()]) for m in re.finditer(r"\|", line)] for line in lines]
+        for column in zip(*filter(None, positions)):
+            assert max(column) - min(column) <= 1
 
 
 def test_heading_moves_with_a_table_that_needs_its_own_message(tmp_path):
     path = tmp_path / "reports" / "Website_2026_12_30" / "heading.md"
-    rows = "".join(f"| 項目{i} | {'說明' * 40} |\n" for i in range(6))
-    _write(path, "# Heading\n\n## 🎯 30 秒理解\n\nShort\n\n## 💡 核心重點\n\n" + "前言" * 400 +
+    rows = "".join(f"| 項目{i} | {'說明' * 40} |\n" for i in range(5))
+    _write(path, "# Heading\n\n## 🎯 30 秒理解\n\nShort\n\n## 💡 核心重點\n\n" + "前言" * 600 +
            f"\n\n### 四個法則\n\n| 法則 | 做法 |\n|---|---|\n{rows}")
     plans = build_single_report_plan(path, tmp_path)
     assert plans[0].thread_name and "### 四個法則" not in plans[0].content
@@ -1125,6 +1146,6 @@ def test_long_grid_repeats_header_and_keeps_rows_and_fences_intact(tmp_path):
     for plan in plans:
         assert not plan.embeds and plan.content.count("```") == 2
         header, rule, *body = plan.content.split("```")[1].strip().splitlines()
-        assert header == "ID      | Time" and rule == "--------+-------"
+        assert "".join(header.split()) == "ID|Time" and set(rule) == {"-"}
         results.extend(line.split("|")[0].strip() for line in body)
     assert results == [f"試驗{i}" for i in range(300)]

@@ -16,7 +16,9 @@ Table = tuple[list[str], list[list[str]]]
 
 MAX_CONTENT_CHARS = 2000
 CHUNK_TARGET_CHARS = 1900
-TABLE_WIDTH = 38  # Approximate monospace columns on a narrow phone.
+TABLE_WIDTH = 34  # Latin characters that fit a narrow Discord panel; an Android phone fits 36.
+# Discord draws a CJK character 1.67 Latin columns wide on desktop and 1.57 on Android.
+CJK_WIDTHS = (5 / 3, 1.57)
 
 MAX_EMBED_TITLE = 256
 MAX_EMBED_DESC = 4096
@@ -1371,13 +1373,40 @@ def _units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def _char_counts(text: str) -> tuple[int, int]:
+    """Count wide CJK characters and Latin characters, ignoring combining marks."""
+    chars = [ch for ch in text if unicodedata.category(ch) not in ("Mn", "Me", "Cf")]
+    wide = sum(unicodedata.east_asian_width(ch) in ("W", "F") for ch in chars)
+    return wide, len(chars) - wide
+
+
 def _display_width(text: str) -> int:
-    """Count wide CJK characters as two columns and combining marks as zero."""
-    return sum(
-        2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-        for ch in text
-        if unicodedata.category(ch) not in ("Mn", "Me", "Cf")
-    )
+    """Measure text in thirds of a Latin column, using the wider desktop ratio."""
+    wide, latin = _char_counts(text)
+    return 5 * wide + 3 * latin
+
+
+def _grid_line(parts: tuple[str, ...], widest: list[tuple[int, int]]) -> str:
+    """Pad cells to each column's widest line. Full-width spaces keep CJK aligned on every client."""
+    cells = []
+    drift = [0.0] * len(CJK_WIDTHS)
+    for text, (max_wide, max_latin) in zip(parts, widest):
+        wide, latin = _char_counts(text)
+        best = None
+        for full in range(max(max_wide - wide, 0) + 1):
+            half = round(max_latin - latin + (max_wide - wide - full) * CJK_WIDTHS[0])
+            for spaces in range(max(half - 1, 0), max(half + 1, 0) + 1):
+                # Carry rounding errors forward so they cannot add up across columns.
+                offsets = [
+                    d + (wide + full - max_wide) * ratio + latin + spaces - max_latin
+                    for d, ratio in zip(drift, CJK_WIDTHS)
+                ]
+                error = max(map(abs, offsets))
+                if best is None or error < best[0]:
+                    best = (error, offsets, full, spaces)
+        _, drift, full, spaces = best
+        cells.append(text + "\u3000" * full + " " * spaces)
+    return " | ".join(cells).rstrip()
 
 
 def _grid_cell(cell: str) -> str:
@@ -1415,24 +1444,25 @@ def _cell_lines(text: str, width: int) -> list[str]:
 
 
 def _column_widths(cells: list[list[str]]) -> list[int]:
-    """Fit the phone width, giving spare columns to whichever cell most shortens the table."""
+    """Fit the table width, giving spare room to whichever column most shortens the table."""
     columns = list(zip_longest(*cells, fillvalue="—"))
     natural = [max(_display_width(line) for cell in col for line in cell.split("\n")) for col in columns]
     natural = [max(1, width) for width in natural]
-    budget = max(TABLE_WIDTH - 3 * (len(columns) - 1), 2 * len(columns))
+    # Leave room for the padding error that _grid_line cannot remove.
+    budget = max(3 * TABLE_WIDTH - 9 * (len(columns) - 1) - 2, 5 * len(columns))
     if sum(natural) <= budget:
         return natural
 
     # Four Chinese characters is the narrowest column that still reads as phrases.
-    # An even width avoids wasting half a character.
-    widths = [min(width, 8, max(2, budget // len(columns) // 2 * 2)) for width in natural]
+    # Widths are multiples of one Chinese character so no part of it is wasted.
+    widths = [min(width, 20, budget // len(columns) // 5 * 5) for width in natural]
     heights = [[len(_cell_lines(cell, w)) for cell in col] for col, w in zip(columns, widths)]
     while (spare := budget - sum(widths)) > 0:
         best = None
         for i, col in enumerate(columns):
             if widths[i] >= natural[i]:
                 continue
-            step = min(2, spare, natural[i] - widths[i])
+            step = min(5, spare, natural[i] - widths[i])
             trial = [len(_cell_lines(cell, widths[i] + step)) for cell in col]
             total = sum(map(max, zip(*heights[:i], trial, *heights[i + 1 :])))
             score = (total, -natural[i] / widths[i])
@@ -1451,16 +1481,20 @@ def _table_grid(table: Table, available: int) -> list[str]:
     cells = [[_grid_cell(c) for c in row] for row in [headers, *rows]]
     widths = _column_widths(cells)
 
-    def render(row: list[str]) -> list[str]:
-        columns = [_cell_lines(row[i] if i < len(row) else "—", w) for i, w in enumerate(widths)]
-        return [
-            " | ".join(s + " " * (w - _display_width(s)) for s, w in zip(parts, widths)).rstrip()
-            for parts in zip_longest(*columns, fillvalue="")
-        ]
+    wrapped = [[_cell_lines(row[i] if i < len(row) else "—", w) for i, w in enumerate(widths)] for row in cells]
+    widest = [
+        max((_char_counts(line) for row in wrapped for line in row[i]), key=lambda n: 5 * n[0] + 3 * n[1])
+        for i in range(len(widths))
+    ]
 
-    rule = "-+-".join("-" * width for width in widths)
-    header = "\n".join([*render(cells[0]), rule])
-    entries = [render(row) for row in cells[1:]]
+    def render(row: list[list[str]]) -> list[str]:
+        return [_grid_line(parts, widest) for parts in zip_longest(*row, fillvalue="")]
+
+    # An unbroken rule cannot disagree with the column separators on any client.
+    total = sum(5 * wide + 3 * latin for wide, latin in widest) + 9 * (len(widest) - 1)
+    rule = "-" * min(TABLE_WIDTH, -(-total // 3))
+    header = "\n".join([*render(wrapped[0]), rule])
+    entries = [render(row) for row in wrapped[1:]]
     # Keep a small comparison together even if it needs a separate message.
     divider = f"\n{rule}\n" if any(len(entry) > 1 for entry in entries) else "\n"
     complete = f"```\n{header}\n{divider.join(map(chr(10).join, entries))}\n```"

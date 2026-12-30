@@ -87,12 +87,17 @@ Accepted 2026-12-30. Amends ADR-0007. Stacked fields made it hard to scan down a
 
 ### ADR-0009 — Put every cell in one grid
 
-Accepted 2026-12-30. Supersedes the preview and detail fields of ADR-0007 and ADR-0008. Reader review compared three layouts. A preview above embed fields read like two copies of the table. Nested bullets below the preview lost the relationship between rows and columns. Use one fenced grid that contains the full text. Wrap cells within 38 monospace columns, start each clause and in-cell list item on its own line, and give spare width to the column that most shortens the table. Keep a section heading in the same message as its table. Code blocks cannot render links or bold text, so list link targets below the grid. The cost is height. Columns can be as narrow as four Chinese characters, and tables with more than four columns get narrower still.
+Accepted 2026-12-30. Supersedes the preview and detail fields of ADR-0007 and ADR-0008. Reader review compared three layouts. A preview above embed fields read like two copies of the table. Nested bullets below the preview lost the relationship between rows and columns. Use one fenced grid that contains the full text. Wrap cells within the table width, start each clause and in-cell list item on its own line, and give spare width to the column that most shortens the table. Keep a section heading in the same message as its table. Code blocks cannot render links or bold text, so list link targets below the grid. The cost is height. Columns can be as narrow as four Chinese characters, and tables with more than four columns get narrower still.
+
+### ADR-0010 — Measure Discord's real character widths
+
+Accepted 2026-12-30. Amends ADR-0008 and ADR-0009. Those layouts assumed that a Chinese character is exactly two Latin columns wide. Ruler screenshots showed 1.67 on desktop and 1.57 on Android, so separators drifted by up to 4.7 columns. A narrow desktop panel fits 34 Latin characters and the Android phone fits 36, so the 38-column rule also wrapped. Limit tables to 34 columns. Pad with full-width spaces for missing Chinese characters and ordinary spaces for missing Latin ones, which holds at both ratios. Rows mixing both scripts can still drift by about one column. Draw row rules without `+` marks, because dashes and Chinese text scale differently. Other phones and fonts are unmeasured.
 
 ## Changelog
 
 | Version | Date | Change Summary |
 |---|---|---|
+| v1.4.3 | 2026-12-30 | Align columns using measured Discord character widths and limit tables to 34 columns (ADR-0010). |
 | v1.4.2 | 2026-12-30 | Show the full text of every table in one wrapped grid, with links listed below (ADR-0009). |
 | v1.4.1 | 2026-12-30 | Align compact tables in code blocks and keep full details for wide or linked tables (ADR-0008). |
 | v1.4.0 | 2026-12-30 | Use titleless native Discord embeds for overview and inline comparison tables, including long tables and messages without Pillow (ADR-0007). |
