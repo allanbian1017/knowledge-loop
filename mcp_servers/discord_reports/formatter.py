@@ -1380,11 +1380,11 @@ def _field_chunks(text: str) -> Iterator[str]:
     yield text[start:]
 
 
-def _table_embeds(table: Table, title: str) -> Iterator[dict]:
+def _table_embeds(table: Table) -> Iterator[dict]:
     """One stacked field per row. Each page goes in a separate webhook message."""
     headers, rows = table
     fields = []
-    used = _units(title)
+    used = 0
     for number, row in enumerate(rows, 1):
         label = row[0].removeprefix("**").removesuffix("**")
         name = " · ".join(filter(None, (headers[0].strip("*"), label)))
@@ -1402,13 +1402,13 @@ def _table_embeds(table: Table, title: str) -> Iterator[dict]:
                 continue
             size = _units(name) + _units(chunk)
             if len(fields) >= MAX_EMBED_FIELDS or used + size > MAX_TOTAL_EMBED_CHARS:
-                yield {"title": title, "fields": fields}
+                yield {"fields": fields}
                 fields = []
-                used = _units(title)
+                used = 0
             fields.append({"name": name, "value": chunk, "inline": False})
             used += size
     if fields:
-        yield {"title": title, "fields": fields}
+        yield {"fields": fields}
 
 
 def _overview_markdown(report: SourceReport | DistillationReport) -> str:
@@ -1425,23 +1425,17 @@ def _overview_markdown(report: SourceReport | DistillationReport) -> str:
 def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
     """Discord displays embeds below content, so start a new message for subsequent prose."""
     plans = []
-    title = ""
-    blocks = list(_markdown_blocks(text))
-    for index, block in enumerate(blocks):
+    # Section headings stay in the message. The embed starts directly with the first row.
+    for block in _markdown_blocks(text):
         if isinstance(block, str):
-            heading = re.search(r"(?:^|\n)## (📊 [^\n]+)\s*$", block)
-            if heading and index + 1 < len(blocks) and _units(heading[1]) <= MAX_EMBED_TITLE:
-                title = heading[1]
-                block = block[:heading.start()]
             for chunk in chunk_text(block):
                 plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
         else:
-            for embed in _table_embeds(block, title or "📊 比較"):
+            for embed in _table_embeds(block):
                 if plans and not plans[-1].embeds:
                     plans[-1] = replace(plans[-1], embeds=[embed])
                 else:
                     plans.append(DiscordMessagePlan(content=None, embeds=[embed], files=[]))
-            title = ""
     return plans
 
 

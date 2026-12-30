@@ -79,13 +79,13 @@ Minimal `~/.gemini/config/mcp_config.json` entry:
 
 ### ADR-0007 — Native embeds for Markdown tables
 
-Accepted 2026-12-30. Supersedes the table portions of ADR-0005 and ADR-0006. Raster tables shrink on mobile and depend on installed fonts. Both `per_report` and single-file delivery keep prose in order and turn each comparison into a [Discord embed](https://docs.discord.com/developers/resources/message#embed-object). The first cell identifies the row and the remaining cells carry their column labels. Rows stack vertically, trading horizontal alignment for selectable text and predictable wrapping. Separate pages respect the 25-field and 6,000-character limits. Long rows continue across fields. Only diagrams use Pillow. Compact digest modes keep their summary behavior.
+Accepted 2026-12-30. Supersedes the table portions of ADR-0005 and ADR-0006. Raster tables shrink on mobile and depend on installed fonts. Both `per_report` and single-file delivery keep prose in order and turn each comparison into a [Discord embed](https://docs.discord.com/developers/resources/message#embed-object). The section heading stays in the message. Table embeds omit the title so the first row immediately follows the heading. The first cell identifies the row and the remaining cells carry their column labels. Rows stack vertically, trading horizontal alignment for selectable text and predictable wrapping. Separate pages respect the 25-field and 6,000-character limits. Long rows continue across fields. Only diagrams use Pillow. Compact digest modes keep their summary behavior.
 
 ## Changelog
 
 | Version | Date | Change Summary |
 |---|---|---|
-| v1.4.0 | 2026-12-30 | Use native Discord embeds for overview and inline comparison tables, including long tables and messages without Pillow (ADR-0007). |
+| v1.4.0 | 2026-12-30 | Use titleless native Discord embeds for overview and inline comparison tables, including long tables and messages without Pillow (ADR-0007). |
 | v1.3.0 | 2026-11-25 | Added dark-mode Pillow PNG renderers (`table_renderer.py`) for both GFM tables (`overview_table.png`, `1240px` larger CJK typography, CJK punctuation-aware wrapping) and Mermaid diagrams (`diagram_N.png`, dedicated full-width message), upgraded star ratings to bright gold `⭐` emoji + `(N/5)`, and retained graceful text fallbacks. |
 | v1.2.0 | 2026-11-25 | Switched `per_report` and `discord_send_report_file` to **Option C (Pure Native Discord Markdown)**: full-width `# / ## / ### / -#` formatting, 2-line subtext table cards, Mermaid-to-Unicode flow converter (`convert_mermaid_to_discord`), angle-bracketed preview-free links, and zero `.md` attachments by default (`include_source_files=False`). |
 | v1.1.0 | 2026-11-25 | Added `per_report` mode as the new default (1 Forum post per source report + top Daily Digest post), multi-thread tracking (`thread_ids`, `posts_created`), polite pacing, and in-memory `.md` attachment sanitization (strips `<details>`/`<summary>`/`<b>` and flattens tables for Discord file previews while leaving local `.md` files untouched). |

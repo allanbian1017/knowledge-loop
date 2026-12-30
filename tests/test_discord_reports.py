@@ -475,12 +475,11 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert "⭐⭐⭐⭐⭐ (5/5)" in src_opener
     assert "-# ⭐" not in src_opener
     assert "<https://example.com/article>" in src_opener
-    assert "## 📊" not in src_opener
+    assert src_opener.count("## 📊 一張表看懂") == 1
     assert "```mermaid" not in src_opener
     assert "<details" not in src_opener
     assert thread_openers[0].inline_files == []
     assert thread_openers[0].embeds == [{
-        "title": "📊 一張表看懂",
         "fields": [{
             "name": "層級 · 亮工廠",
             "value": "**痛點** 審查累\n**解法** 先審計畫\n**代價** 省時間",
@@ -504,7 +503,8 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert "**🎯 一句話結論**" in src_opener
     assert "## 💡 今日核心重點" in (dist_plan.content or "")
     assert not dist_plan.inline_files
-    assert dist_plan.embeds[0]["title"] == "📊 跨來源主題速覽"
+    assert dist_plan.content.count("## 📊 跨來源主題速覽") == 1
+    assert "title" not in dist_plan.embeds[0]
     assert "AI改測資且盲跑易走偏" in dist_plan.embeds[0]["fields"][0]["value"]
 
     # Only Mermaid depends on Pillow.
@@ -919,9 +919,9 @@ def test_v6_full_report_progressive_thread_split_and_table_embed(tmp_path):
     assert "## 🎯 30 秒理解" in all_contents[0]
     assert "## 💡 核心重點" in full_text
     assert "### 編譯與既有測試全過，不代表遷移真的完成" in full_text
-    assert "## 📊" not in full_text
+    assert full_text.count("## 📊 一張表看懂") == 1
     table, = [embed for p in plans for embed in p.embeds]
-    assert table["title"] == "📊 一張表看懂"
+    assert "title" not in table
     assert [f["name"] for f in table["fields"]] == ["組合 · 僅 Skill", "組合 · 遷移 Skill＋規則"]
     assert "## 🔍 深入解構" in full_text
     assert "## 🧭 對我的意義（Personal Relevance）" in full_text
@@ -1025,8 +1025,8 @@ def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
     joined = "\n".join(p.content or "" for p in plans)
     assert "## 🎯 今日脈絡總覽" in joined
     assert "## ⚡ 今日高優先採用機會" in joined
-    assert "## 📊" not in joined
-    assert plans[0].embeds[0]["title"] == "📊 跨來源主題速覽"
+    assert joined.count("## 📊 跨來源主題速覽") == 1
+    assert "title" not in plans[0].embeds[0]
     assert "## 🔍 主題深入解構" in joined
     assert "## ⚖️ 證據邊界與來源清單" in joined
     assert "驗證分工" in plans[0].embeds[0]["fields"][0]["name"]
@@ -1036,7 +1036,7 @@ def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
 def test_inline_tables_preserve_prose_links_and_code(tmp_path):
     path = tmp_path / "reports" / "Website_2026_12_30" / "comparison.md"
     _write(path, (
-        "# Comparisons\n\n## 🎯 30 秒理解\n\nExample\n\n## 💡 核心重點\n\nBefore\n\n"
+        "# Comparisons\n\n## 🎯 30 秒理解\n\nExample\n\n## 💡 核心重點\n\nBefore\n\n### Three cases\n\n"
         "| Item | Result |\n|---|---|\n| A\\|B | [docs](https://example.org)<br>note |\n\n"
         "Middle\n\nTest | Expected\n:---|---:\ntwo | [private](../private.md)\n\n"
         "After\n\n~~~md\n| example | example |\n|---|---|\n| x | y |\n~~~\n\n"
@@ -1046,6 +1046,8 @@ def test_inline_tables_preserve_prose_links_and_code(tmp_path):
     assert all(p.thread_name is None and not p.inline_files for p in plans)
     assert [file for p in plans for file in p.files] == [path]
     assert "Before" in plans[0].content and "Middle" in plans[1].content
+    assert plans[0].content.endswith("### Three cases")
+    assert all("title" not in embed for plan in plans for embed in plan.embeds)
     assert "After" in plans[2].content and "| x | y |" in plans[2].content
     fields = [f for p in plans for e in p.embeds for f in e["fields"]]
     assert [f["name"] for f in fields] == ["Item · A|B", "Test · two", "Goal · review"]
@@ -1070,7 +1072,8 @@ def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
     assert long_name in values and huge in values and values.endswith("tail")
     for plan in plans:
         embed, = plan.embeds
-        text = embed["title"]
+        assert "title" not in embed
+        text = ""
         for field in embed["fields"]:
             assert len(field["value"].encode("utf-16-le")) <= 2 * MAX_FIELD_VALUE
             text += field["name"] + field["value"]
