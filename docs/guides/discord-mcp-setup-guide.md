@@ -8,7 +8,7 @@ This guide walks you through setting up Discord (a Forum channel + Webhook) and 
 
 Every time `daily-workflow` finishes distilling today's reports (Step 5), **Step 6 (`deliver-discord-reports`)** calls the local `discord-reports` MCP server to publish a clean, readable digest into Discord:
 
-In the default `per_report` mode, each report opens a Forum post. The Daily Digest appears last. The MCP preserves Markdown prose and turns comparison tables into [Discord embed fields](https://docs.discord.com/developers/resources/message#embed-object), one row at a time. Long comparisons continue in the same thread. Use `dry_run=true` to inspect `payload_preview` without posting.
+In the default `per_report` mode, each report opens a Forum post. The Daily Digest appears last. The MCP aligns comparison columns in fenced code blocks. Wide tables start with a compact preview, followed by all rows in [Discord embed fields](https://docs.discord.com/developers/resources/message#embed-object). Long tables continue in the same thread with repeated headers. Use `dry_run=true` to inspect `payload_preview` without posting.
 
 The following example illustrates the alternative single-thread digest with source attachments enabled.
 
@@ -206,7 +206,7 @@ When you run `"run my daily workflow"`, **Step 6 (`deliver-discord-reports`)** r
 
 | Mode | Forum Posts Created | Distillation Embed + `.md` | Individual Report Rendering | Individual `.md` Files (`include_source_files=True`) |
 |---|---|---|---|---|
-| **`per_report`** *(Default)* | 1 per source report + 1 top Daily Digest post | Native Markdown with table embeds, posted last | Inline and overview tables use stacked embed fields in reading order. Long tables continue in replies. Mermaid diagrams use PNG with a text fallback. | Optional (`include_source_files=False` by default). Table embeds require no file uploads. |
+| **`per_report`** *(Default)* | 1 per source report + 1 top Daily Digest post | Native Markdown with aligned tables, posted last | Short tables use code blocks. Wide or linked tables also include the full rows in untitled fields. Mermaid diagrams use PNG with a text fallback. | Optional (`include_source_files=False` by default). Tables require no file uploads. |
 | **`digest`** | 1 daily thread | Yes | 1-line index in opener Embed | Yes (batched ≤10 files/msg in thread) |
 | **`distillation_only`** | 1 daily thread | Yes | No | No |
 | **`full`** | 1 daily thread | Yes | Summary Embed cards inside the single daily thread | Yes (batched ≤10 files/msg in thread) |

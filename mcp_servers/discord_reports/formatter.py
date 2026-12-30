@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from itertools import zip_longest
 from pathlib import Path
 
 from .table_renderer import is_pillow_available, render_mermaid_png
@@ -14,6 +16,7 @@ Table = tuple[list[str], list[list[str]]]
 
 MAX_CONTENT_CHARS = 2000
 CHUNK_TARGET_CHARS = 1900
+TABLE_WIDTH = 38  # Approximate monospace columns on a narrow phone.
 
 MAX_EMBED_TITLE = 256
 MAX_EMBED_DESC = 4096
@@ -1380,13 +1383,112 @@ def _field_chunks(text: str) -> Iterator[str]:
     yield text[start:]
 
 
+def _display_width(text: str) -> int:
+    """Count wide CJK characters as two columns and combining marks as zero."""
+    return sum(
+        2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        for ch in text
+        if unicodedata.category(ch) not in ("Mn", "Me", "Cf")
+    )
+
+
+def _grid_cell(cell: str) -> str:
+    # Code fences do not render Markdown. Keep links in the accompanying details.
+    text = _MD_LINK_RE.sub(r"\1", cell).replace("**", "").replace("`", "")
+    return " ".join(text.split()) or "—"
+
+
+def _cell_lines(text: str, width: int) -> list[str]:
+    """Prefer a complete phrase over a cut-off sentence in the compact grid."""
+    if _display_width(text) <= width:
+        return [text]
+    lead = re.split(r" / |[：；。，（(]", text, maxsplit=1)[0].strip()
+    text = lead or text
+
+    lines = []
+    while _display_width(text) > width:
+        last = len(lines) == 2
+        used = 0
+        for i, ch in enumerate(text):
+            used += _display_width(ch)
+            if used > width - int(last):
+                break
+        if last:
+            return [*lines, text[:i].rstrip() + "…"]
+        space = text.rfind(" ", 0, i + 1)
+        if space > 0 and _display_width(text[:space]) >= width // 2:
+            i = space
+        lines.append(text[:i].rstrip())
+        text = text[i:].lstrip()
+    return [*lines, text]
+
+
+def _table_grid(table: Table, available: int) -> tuple[list[str], bool]:
+    """Keep a grid within the phone budget and repeat its header after page breaks."""
+    headers, rows = table
+    cells = [[_grid_cell(c) for c in row] for row in [headers, *rows]]
+
+    def column_widths() -> list[int]:
+        return [max(1, *map(_display_width, col)) for col in zip_longest(*cells, fillvalue="")]
+
+    widths = column_widths()
+    compact = sum(widths) + 3 * (len(widths) - 1) > TABLE_WIDTH
+    details = compact or any(
+        _URL_RE.search(c) or _MD_LINK_RE.search(c) for row in [headers, *rows] for c in row
+    )
+    if compact:
+        # Emphasis can supply a concise label without rewriting the detailed cells.
+        for row, values in zip(rows, cells[1:]):
+            for i, cell in enumerate(row):
+                emphasis = re.search(r"\*\*(.+?)\*\*", cell)
+                if emphasis:
+                    values[i] = _grid_cell(emphasis[1])
+        widths = column_widths()[:3]
+        budget = TABLE_WIDTH - 3 * (len(widths) - 1)
+        # Give short columns only the space they need, then share the rest.
+        for rank, i in enumerate(sorted(range(len(widths)), key=widths.__getitem__)):
+            widths[i] = min(widths[i], budget // (len(widths) - rank))
+            budget -= widths[i]
+
+    def render(row: list[str]) -> str:
+        columns = [_cell_lines(row[i] if i < len(row) else "—", w) for i, w in enumerate(widths)]
+        lines = []
+        for parts in zip_longest(*columns, fillvalue=""):
+            padded = [s + " " * (w - _display_width(s)) for s, w in zip(parts, widths)]
+            lines.append(" | ".join(padded).rstrip())
+        return "\n".join(lines)
+
+    rule = "-+-".join("-" * width for width in widths)
+    header = render(cells[0]) + "\n" + rule
+    pages = []
+    page = header
+    entries = [render(row) for row in cells[1:]]
+    # Keep a small comparison together even if it needs a separate message.
+    divider = f"\n{rule}\n" if any("\n" in entry for entry in entries) else "\n"
+    complete = f"```\n{header}\n{divider.join(entries)}\n```"
+    if _units(complete) <= CHUNK_TARGET_CHARS:
+        return [complete], details
+
+    limit = available if _units(header + "\n" + entries[0]) + 8 <= available else CHUNK_TARGET_CHARS
+    for entry in entries:
+        separator = divider if page != header else "\n"
+        if _units(page + separator + entry) + 8 > limit:
+            pages.append(f"```\n{page}\n```")
+            limit = CHUNK_TARGET_CHARS
+            page = header
+            separator = "\n"
+        page += separator + entry
+    pages.append(f"```\n{page}\n```")
+    return pages, details
+
+
 def _table_embeds(table: Table) -> Iterator[dict]:
     """One stacked field per row. Each page goes in a separate webhook message."""
     headers, rows = table
     fields = []
     used = 0
     for number, row in enumerate(rows, 1):
-        label = row[0].removeprefix("**").removesuffix("**")
+        label = row[0].replace("**", "")
         name = " · ".join(filter(None, (headers[0].strip("*"), label)))
         first = 1
         if not label or len(row) == 1 or _units(name) > MAX_FIELD_NAME or _MD_LINK_RE.search(label):
@@ -1425,14 +1527,24 @@ def _overview_markdown(report: SourceReport | DistillationReport) -> str:
 def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
     """Discord displays embeds below content, so start a new message for subsequent prose."""
     plans = []
-    # Section headings stay in the message. The embed starts directly with the first row.
     for block in _markdown_blocks(text):
         if isinstance(block, str):
             for chunk in chunk_text(block):
                 plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
-        else:
-            for embed in _table_embeds(block):
-                if plans and not plans[-1].embeds:
+            continue
+
+        previous = plans[-1] if plans and not plans[-1].embeds else None
+        prefix = previous.content + "\n" if previous and previous.content else ""
+        available = CHUNK_TARGET_CHARS - _units(prefix)
+        pages, details = _table_grid(block, available)
+        for i, page in enumerate(pages):
+            if i == 0 and previous and _units(page) <= available:
+                plans[-1] = replace(previous, content=prefix + page)
+            else:
+                plans.append(DiscordMessagePlan(content=page, embeds=[], files=[]))
+        if details:
+            for index, embed in enumerate(_table_embeds(block)):
+                if index == 0:
                     plans[-1] = replace(plans[-1], embeds=[embed])
                 else:
                     plans.append(DiscordMessagePlan(content=None, embeds=[embed], files=[]))
@@ -1676,7 +1788,7 @@ def build_daily_delivery_plan(
     plans: list[DiscordMessagePlan] = []
 
     if mode == "per_report":
-        # Native Markdown with table embeds. Markdown attachments remain opt-in.
+        # Native Markdown with aligned table grids. Markdown attachments remain opt-in.
         # Post individual source reports first, then Daily Digest last so it sits at top of Forum.
         for src in bundle.sources:
             plans.extend(
@@ -1761,7 +1873,7 @@ def build_single_report_plan(
     channel_type: str = "forum",
     thread_id: str | None = None,
 ) -> list[DiscordMessagePlan]:
-    """Build validated Discord message plan(s) for a single Markdown report file (Markdown with table embeds)."""
+    """Build validated Discord message plan(s) for a single Markdown report file (Markdown with aligned table grids)."""
     if channel_type not in VALID_CHANNEL_TYPES:
         raise ValueError(
             f"Unsupported channel_type '{channel_type}': expected one of {sorted(VALID_CHANNEL_TYPES)}"

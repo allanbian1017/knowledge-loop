@@ -456,12 +456,12 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert len(bundle.sources[0].deep_dives) == 1
     assert "Raw dump" not in bundle.sources[0].deep_dives[0][1]
 
-    # Markdown attachments are opt-in. Tables are native embeds.
+    # Short tables fit in the message. Only the wide digest needs extra fields.
     plans = build_daily_delivery_plan(
         bundle, mode="per_report", include_source_files=False, channel_type="forum"
     )
     _assert_all_discord_limits(plans)
-    assert sum(len(p.embeds) for p in plans) == 3
+    assert sum(len(p.embeds) for p in plans) == 1
     assert all(p.files == [] for p in plans)
 
     thread_openers = [p for p in plans if p.thread_name is not None]
@@ -469,7 +469,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert thread_openers[0].thread_name.startswith("📧 [2026-11-25]")
     assert thread_openers[1].thread_name.startswith("🌐 [2026-11-25]")
 
-    # Forum opener carries the overview embed, while Mermaid stays in a separate reply.
+    # Forum opener carries the overview grid, while Mermaid stays in a separate reply.
     src_opener = thread_openers[0].content or ""
     assert "# Sample Source Article" in src_opener
     assert "⭐⭐⭐⭐⭐ (5/5)" in src_opener
@@ -479,13 +479,12 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert "```mermaid" not in src_opener
     assert "<details" not in src_opener
     assert thread_openers[0].inline_files == []
-    assert thread_openers[0].embeds == [{
-        "fields": [{
-            "name": "層級 · 亮工廠",
-            "value": "**痛點** 審查累\n**解法** 先審計畫\n**代價** 省時間",
-            "inline": False,
-        }],
-    }]
+    assert not thread_openers[0].embeds
+    assert (
+        "```\n層級   | 痛點   | 解法     | 代價\n"
+        "-------+--------+----------+-------\n"
+        "亮工廠 | 審查累 | 先審計畫 | 省時間\n```"
+    ) in src_opener
 
     # Mermaid PNG gets its own dedicated full-width message right under ### 🔄 系統流程
     mermaid_plans = [p for p in plans if any(f.filename == "diagram_1.png" for f in p.inline_files)]
@@ -504,6 +503,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert "## 💡 今日核心重點" in (dist_plan.content or "")
     assert not dist_plan.inline_files
     assert dist_plan.content.count("## 📊 跨來源主題速覽") == 1
+    assert "```" in dist_plan.content
     assert "title" not in dist_plan.embeds[0]
     assert "AI改測資且盲跑易走偏" in dist_plan.embeds[0]["fields"][0]["value"]
 
@@ -532,7 +532,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
         url = str(request.url)
         seen_urls.append(url)
         if "thread_id=" not in url:
-            assert json.loads(request.content)["embeds"][0]["fields"]
+            assert "```\n" in json.loads(request.content)["content"]
             created_threads["n"] += 1
             return httpx.Response(
                 200,
@@ -856,7 +856,7 @@ def test_server_resolves_knowledge_loop_data_repo_env(tmp_path, monkeypatch):
     assert res["posts_planned"] >= 1
 
 
-def test_v6_full_report_progressive_thread_split_and_table_embed(tmp_path):
+def test_v6_full_report_progressive_thread_split_and_table_grid(tmp_path):
     """v6.0 full report renders 4-layer Discord thread split and never emits a bare empty table heading."""
     yt_dir = tmp_path / "reports" / "YouTube_2026_12_09"
     yt_dir.mkdir(parents=True)
@@ -920,9 +920,8 @@ def test_v6_full_report_progressive_thread_split_and_table_embed(tmp_path):
     assert "## 💡 核心重點" in full_text
     assert "### 編譯與既有測試全過，不代表遷移真的完成" in full_text
     assert full_text.count("## 📊 一張表看懂") == 1
-    table, = [embed for p in plans for embed in p.embeds]
-    assert "title" not in table
-    assert [f["name"] for f in table["fields"]] == ["組合 · 僅 Skill", "組合 · 遷移 Skill＋規則"]
+    assert not any(p.embeds for p in plans)
+    assert "遷移 Skill＋規則 | 高     | 低" in full_text
     assert "## 🔍 深入解構" in full_text
     assert "## 🧭 對我的意義（Personal Relevance）" in full_text
     assert "## ⚡ Adoption Intelligence｜如何採用" in full_text
@@ -1046,13 +1045,14 @@ def test_inline_tables_preserve_prose_links_and_code(tmp_path):
     assert all(p.thread_name is None and not p.inline_files for p in plans)
     assert [file for p in plans for file in p.files] == [path]
     assert "Before" in plans[0].content and "Middle" in plans[1].content
-    assert plans[0].content.endswith("### Three cases")
+    assert "### Three cases\n```\n" in plans[0].content
     assert all("title" not in embed for plan in plans for embed in plan.embeds)
     assert "After" in plans[2].content and "| x | y |" in plans[2].content
     fields = [f for p in plans for e in p.embeds for f in e["fields"]]
-    assert [f["name"] for f in fields] == ["Item · A|B", "Test · two", "Goal · review"]
+    assert [f["name"] for f in fields] == ["Item · A|B"]
     assert fields[0]["value"] == "**Result** [docs](<https://example.org>) / note"
-    assert fields[1]["value"] == "**Expected** private"
+    assert "two  | private" in plans[1].content and "../private.md" not in plans[1].content
+    assert "review | test" in plans[3].content
 
 
 def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
@@ -1064,13 +1064,14 @@ def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
            rows + f"| {long_name} | {huge} |\n| | tail |\n")
     plans = build_single_report_plan(path, tmp_path)
     assert plans[0].thread_name and all(p.thread_name is None for p in plans[1:])
-    assert len(plans) >= 3 and len(plans[0].embeds[0]["fields"]) == 25
-    assert all(p.content is None and not p.files for p in plans[1:])
-    fields = [f for p in plans for f in p.embeds[0]["fields"]]
+    pages = [p for p in plans if p.embeds]
+    assert len(pages) >= 3 and len(pages[0].embeds[0]["fields"]) == 25
+    assert all(p.content is None and not p.files for p in pages[1:])
+    fields = [f for p in pages for f in p.embeds[0]["fields"]]
     assert [f["name"] for f in fields[:26]] == [f"Key · k{i}" for i in range(26)]
     values = "".join(f["value"] for f in fields)
     assert long_name in values and huge in values and values.endswith("tail")
-    for plan in plans:
+    for plan in pages:
         embed, = plan.embeds
         assert "title" not in embed
         text = ""
@@ -1078,3 +1079,34 @@ def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
             assert len(field["value"].encode("utf-16-le")) <= 2 * MAX_FIELD_VALUE
             text += field["name"] + field["value"]
         assert len(text.encode("utf-16-le")) <= 2 * MAX_TOTAL_EMBED_CHARS
+
+
+def test_compact_table_uses_emphasis_and_keeps_all_details(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "practice.md"
+    _write(path, (
+        "# Practice\n\n## 📊 一張表看懂\n"
+        "| 原則 | 例子 |\n|---|---|\n"
+        "| 讓**習慣**變簡單 | 先**寫一句**，再補上前因後果，最後整理成一段。 |\n"
+        "| **回饋** | **打勾**後就收工。 |\n"
+    ))
+    plan, = build_single_report_plan(path, tmp_path)
+    assert plan.content.endswith("```\n原則 | 例子\n-----+-------\n習慣 | 寫一句\n回饋 | 打勾\n```")
+    fields = plan.embeds[0]["fields"]
+    assert fields[0]["name"] == "原則 · 讓習慣變簡單"
+    assert "最後整理成一段。" in fields[0]["value"]
+    assert "後就收工。" in fields[1]["value"]
+
+
+def test_long_grid_repeats_header_and_keeps_rows_and_fences_intact(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "results.md"
+    rows = [f"| 試驗{i} | {i} ms |" for i in range(300)]
+    _write(path, "# Results\n\n## 📊 一張表看懂\n| ID | Time |\n|---|---|\n" + "\n".join(rows))
+    plans = build_single_report_plan(path, tmp_path)
+    assert len(plans) > 1
+    results = []
+    for plan in plans:
+        assert not plan.embeds and plan.content.count("```") == 2
+        header, rule, *body = plan.content.split("```")[1].strip().splitlines()
+        assert header == "ID      | Time" and rule == "--------+-------"
+        results.extend(line.split("|")[0].strip() for line in body)
+    assert results == [f"試驗{i}" for i in range(300)]
