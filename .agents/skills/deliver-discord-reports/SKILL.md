@@ -33,7 +33,7 @@ Publishes daily-workflow intelligence reports (Knowledge Distillation + all dail
   - `attach_markdown`: `false` (default, sends Markdown with aligned tables)
   - `dry_run`: `false`
 
-For `per_report` and single reports, pass the original Markdown to the MCP. Leave comparison tables in place, including tables within report sections. The MCP formats short tables as aligned code blocks. Wide tables get a compact grid of up to three columns followed by the full rows in untitled embed fields. The grid prefers the first bold phrase in a long cell, then a leading phrase. Check that the preview preserves important qualifications. Link targets remain available in the details. Long tables continue in the same thread with repeated headers. Never prepare or attach table screenshots. Mermaid diagrams still use PNG with a text fallback. A dry run shows the code blocks and any accompanying fields.
+For `per_report` and single reports, pass the original Markdown to the MCP. Leave comparison tables in place, including tables within report sections. The MCP formats short tables as aligned code blocks. Wide tables get a compact grid of up to three columns followed by the full rows as nested bullets. The grid prefers the first bold phrase in a long cell, then a leading phrase. Check that the preview preserves important qualifications. Link targets remain available in the details. Long tables continue in the same thread with repeated headers. Never prepare or attach table screenshots. Mermaid diagrams still use PNG with a text fallback. A dry run shows the code blocks and any accompanying bullets.
 
 ### Step 3 — Report Receipt
 

@@ -461,7 +461,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
         bundle, mode="per_report", include_source_files=False, channel_type="forum"
     )
     _assert_all_discord_limits(plans)
-    assert sum(len(p.embeds) for p in plans) == 1
+    assert not any(p.embeds for p in plans)
     assert all(p.files == [] for p in plans)
 
     thread_openers = [p for p in plans if p.thread_name is not None]
@@ -504,8 +504,7 @@ def test_per_report_mode_opens_separate_forum_posts_with_digest_last(
     assert not dist_plan.inline_files
     assert dist_plan.content.count("## 📊 跨來源主題速覽") == 1
     assert "```" in dist_plan.content
-    assert "title" not in dist_plan.embeds[0]
-    assert "AI改測資且盲跑易走偏" in dist_plan.embeds[0]["fields"][0]["value"]
+    assert "AI改測資且盲跑易走偏" in dist_plan.content.split("```")[-1]
 
     # Only Mermaid depends on Pillow.
     import mcp_servers.discord_reports.formatter as fmt_mod
@@ -1025,10 +1024,10 @@ def test_v3_distillation_parsing_and_discord_rendering(tmp_path):
     assert "## 🎯 今日脈絡總覽" in joined
     assert "## ⚡ 今日高優先採用機會" in joined
     assert joined.count("## 📊 跨來源主題速覽") == 1
-    assert "title" not in plans[0].embeds[0]
     assert "## 🔍 主題深入解構" in joined
     assert "## ⚖️ 證據邊界與來源清單" in joined
-    assert "驗證分工" in plans[0].embeds[0]["fields"][0]["name"]
+    assert not any(p.embeds for p in plans)
+    assert "- **驗證分工" in plans[0].content.split("```")[-1]
 
 
 
@@ -1046,11 +1045,9 @@ def test_inline_tables_preserve_prose_links_and_code(tmp_path):
     assert [file for p in plans for file in p.files] == [path]
     assert "Before" in plans[0].content and "Middle" in plans[1].content
     assert "### Three cases\n```\n" in plans[0].content
-    assert all("title" not in embed for plan in plans for embed in plan.embeds)
+    assert not any(p.embeds for p in plans)
     assert "After" in plans[2].content and "| x | y |" in plans[2].content
-    fields = [f for p in plans for e in p.embeds for f in e["fields"]]
-    assert [f["name"] for f in fields] == ["Item · A|B"]
-    assert fields[0]["value"] == "**Result** [docs](<https://example.org>) / note"
+    assert plans[0].content.endswith("```\n- **A|B**\n  - **Result**：[docs](<https://example.org>) / note")
     assert "two  | private" in plans[1].content and "../private.md" not in plans[1].content
     assert "review | test" in plans[3].content
 
@@ -1061,24 +1058,20 @@ def test_table_pages_keep_all_rows_in_one_thread(tmp_path):
     long_name = "測" * 260
     rows = "".join(f"| k{i} | v{i} |\n" for i in range(26))
     _write(path, "# Large\n\n## 📊 一張表看懂\n| Key | Value |\n|---|---|\n" +
-           rows + f"| {long_name} | {huge} |\n| | tail |\n")
+           rows + f"| wide | {huge} |\n| {long_name} | x |\n| | tail |\n")
     plans = build_single_report_plan(path, tmp_path)
     assert plans[0].thread_name and all(p.thread_name is None for p in plans[1:])
-    pages = [p for p in plans if p.embeds]
-    assert len(pages) >= 3 and len(pages[0].embeds[0]["fields"]) == 25
-    assert all(p.content is None and not p.files for p in pages[1:])
-    fields = [f for p in pages for f in p.embeds[0]["fields"]]
-    assert [f["name"] for f in fields[:26]] == [f"Key · k{i}" for i in range(26)]
-    values = "".join(f["value"] for f in fields)
-    assert long_name in values and huge in values and values.endswith("tail")
-    for plan in pages:
-        embed, = plan.embeds
-        assert "title" not in embed
-        text = ""
-        for field in embed["fields"]:
-            assert len(field["value"].encode("utf-16-le")) <= 2 * MAX_FIELD_VALUE
-            text += field["name"] + field["value"]
-        assert len(text.encode("utf-16-le")) <= 2 * MAX_TOTAL_EMBED_CHARS
+    assert all(not p.embeds and not p.files for p in plans)
+    assert all(len(p.content.encode("utf-16-le")) <= 2 * MAX_CONTENT_CHARS for p in plans)
+    bullets = "\n".join(p.content.split("```")[-1].strip() for p in plans)
+    assert [line for line in bullets.splitlines() if line.startswith("- **k")] == [f"- **k{i}**" for i in range(26)]
+    assert all(f"- **k{i}**\n  - **Value**：v{i}\n" in bullets for i in range(26))
+    # A row that spans messages repeats its label so each message stands on its own.
+    continued = [p for p in plans if "🚀" in p.content.split("```")[-1]]
+    assert len(continued) > 1 and all("- **wide**\n" in p.content for p in continued)
+    assert bullets.count("🚀") == 3500
+    assert f"- **#28**\n  - **Key**：{long_name}\n  - **Value**：x" in bullets
+    assert bullets.endswith("- **#29**\n  - **Key**：—\n  - **Value**：tail")
 
 
 def test_compact_table_uses_emphasis_and_keeps_all_details(tmp_path):
@@ -1090,11 +1083,24 @@ def test_compact_table_uses_emphasis_and_keeps_all_details(tmp_path):
         "| **回饋** | **打勾**後就收工。 |\n"
     ))
     plan, = build_single_report_plan(path, tmp_path)
-    assert plan.content.endswith("```\n原則 | 例子\n-----+-------\n習慣 | 寫一句\n回饋 | 打勾\n```")
-    fields = plan.embeds[0]["fields"]
-    assert fields[0]["name"] == "原則 · 讓習慣變簡單"
-    assert "最後整理成一段。" in fields[0]["value"]
-    assert "後就收工。" in fields[1]["value"]
+    assert not plan.embeds
+    assert plan.content.endswith(
+        "```\n原則 | 例子\n-----+-------\n習慣 | 寫一句\n回饋 | 打勾\n```\n"
+        "- **讓習慣變簡單**\n  - **例子**：先**寫一句**，再補上前因後果，最後整理成一段。\n"
+        "- **回饋**\n  - **例子**：**打勾**後就收工。"
+    )
+
+
+def test_lists_inside_table_cells_become_nested_bullets(tmp_path):
+    path = tmp_path / "reports" / "Website_2026_12_30" / "lists.md"
+    _write(path, (
+        "# Lists\n\n## 📊 一張表看懂\n| 法則 | 做法 |\n|---|---|\n"
+        "| 提示 | • 把紙本筆記本固定放在書桌前顯眼的地方<br>• **清空**桌面上所有會分心的圖示 |\n"
+    ))
+    plan, = build_single_report_plan(path, tmp_path)
+    assert plan.content.endswith(
+        "- **提示**\n  - **做法**：\n    - 把紙本筆記本固定放在書桌前顯眼的地方\n    - **清空**桌面上所有會分心的圖示"
+    )
 
 
 def test_long_grid_repeats_header_and_keeps_rows_and_fences_intact(tmp_path):

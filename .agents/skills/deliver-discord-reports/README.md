@@ -85,10 +85,15 @@ Accepted 2026-12-30. Supersedes the table portions of ADR-0005 and ADR-0006. Ras
 
 Accepted 2026-12-30. Amends ADR-0007. Stacked fields made it hard to scan down a column. Use a fenced grid with a target width of 38 monospace columns, counting wide characters as two and combining marks as zero. Repeat the header on each page and split between rows. When a table is too wide, preview up to three columns using emphasized or leading phrases and keep every cell in the following untitled fields. Linked cells also retain their clickable details. The preview can abbreviate text and client fonts may vary. The original Markdown stays intact.
 
+### ADR-0009 — List wide-table details as nested bullets
+
+Accepted 2026-12-30. Supersedes the detail fields of ADR-0007 and ADR-0008. Reader review found that the boxed fields below the grid read like a second copy of the table. List each row once as a bold bullet, with one nested bullet per column, in the same message as the grid when it fits. A single grid holding every cell was also tested. It kept all the text but narrowed phone columns to 4–10 Chinese characters and could not carry clickable links. Rows stay whole across messages. A row too long for one message repeats its label in the next. Tables in `per_report` and single-file delivery no longer use embeds.
+
 ## Changelog
 
 | Version | Date | Change Summary |
 |---|---|---|
+| v1.4.2 | 2026-12-30 | List full rows of wide or linked tables as nested bullets instead of embed fields (ADR-0009). |
 | v1.4.1 | 2026-12-30 | Align compact tables in code blocks and keep full details for wide or linked tables (ADR-0008). |
 | v1.4.0 | 2026-12-30 | Use titleless native Discord embeds for overview and inline comparison tables, including long tables and messages without Pillow (ADR-0007). |
 | v1.3.0 | 2026-11-25 | Added dark-mode Pillow PNG renderers (`table_renderer.py`) for both GFM tables (`overview_table.png`, `1240px` larger CJK typography, CJK punctuation-aware wrapping) and Mermaid diagrams (`diagram_N.png`, dedicated full-width message), upgraded star ratings to bright gold `⭐` emoji + `(N/5)`, and retained graceful text fallbacks. |

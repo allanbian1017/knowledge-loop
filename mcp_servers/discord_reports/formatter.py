@@ -1371,11 +1371,11 @@ def _units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
-def _field_chunks(text: str) -> Iterator[str]:
+def _split_units(text: str, limit: int) -> Iterator[str]:
     start = used = 0
     for index, char in enumerate(text):
         size = 2 if ord(char) > 0xFFFF else 1
-        if used + size > MAX_FIELD_VALUE:
+        if used + size > limit:
             yield text[start:index]
             start = index
             used = 0
@@ -1482,35 +1482,44 @@ def _table_grid(table: Table, available: int) -> tuple[list[str], bool]:
     return pages, details
 
 
-def _table_embeds(table: Table) -> Iterator[dict]:
-    """One stacked field per row. Each page goes in a separate webhook message."""
+def _table_bullets(table: Table, available: int) -> list[str]:
+    """List each row once, with its columns nested below. Repeat the row label after a page break."""
     headers, rows = table
-    fields = []
-    used = 0
+    pages = []
+    page = ""
+    limit = available
     for number, row in enumerate(rows, 1):
         label = row[0].replace("**", "")
-        name = " · ".join(filter(None, (headers[0].strip("*"), label)))
         first = 1
-        if not label or len(row) == 1 or _units(name) > MAX_FIELD_NAME or _MD_LINK_RE.search(label):
-            name = f"#{number}"
+        if not label or len(row) == 1 or _units(label) > MAX_FIELD_NAME:
+            label = f"#{number}"
             first = 0
-        values = []
+        parent = f"- **{label}**"
+        items = []
         for i in range(first, max(len(row), len(headers))):
+            header = headers[i].replace("**", "") if i < len(headers) else ""
             value = row[i] if i < len(row) and row[i] else "—"
-            header = headers[i].strip("*") if i < len(headers) else ""
-            values.append(f"**{header}** {value}" if header else value)
-        for chunk in _field_chunks("\n".join(values)):
-            if not chunk.strip():
-                continue
-            size = _units(name) + _units(chunk)
-            if len(fields) >= MAX_EMBED_FIELDS or used + size > MAX_TOTAL_EMBED_CHARS:
-                yield {"fields": fields}
-                fields = []
-                used = 0
-            fields.append({"name": name, "value": chunk, "inline": False})
-            used += size
-    if fields:
-        yield {"fields": fields}
+            if value.startswith("• ") and " / • " in value:
+                # Line breaks arrive as " / ". Give a list inside a cell its own level.
+                value = "\n    - ".join(["", *value[2:].split(" / • ")])
+            text = f"  - **{header}**：{value}" if header else f"  - {value}"
+            pieces = _split_units(text, CHUNK_TARGET_CHARS - _units(parent) - 5)
+            items.extend(piece if n == 0 else f"    {piece}" for n, piece in enumerate(pieces))
+
+        entry = "\n".join([parent, *items])
+        if _units(page) + 1 + _units(entry) <= limit:
+            page = f"{page}\n{entry}" if page else entry
+            continue
+        # Start a page rather than splitting a row, unless the row needs more than one.
+        pages.append(page)
+        limit = CHUNK_TARGET_CHARS
+        page = parent
+        for item in items:
+            if _units(page) + 1 + _units(item) > limit and page != parent:
+                pages.append(page)
+                page = parent
+            page += "\n" + item
+    return [*pages, page]
 
 
 def _overview_markdown(report: SourceReport | DistillationReport) -> str:
@@ -1525,7 +1534,7 @@ def _overview_markdown(report: SourceReport | DistillationReport) -> str:
 
 
 def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
-    """Discord displays embeds below content, so start a new message for subsequent prose."""
+    """Keep prose, table grids and row details in reading order."""
     plans = []
     for block in _markdown_blocks(text):
         if isinstance(block, str):
@@ -1533,7 +1542,7 @@ def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
                 plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
             continue
 
-        previous = plans[-1] if plans and not plans[-1].embeds else None
+        previous = plans[-1] if plans else None
         prefix = previous.content + "\n" if previous and previous.content else ""
         available = CHUNK_TARGET_CHARS - _units(prefix)
         pages, details = _table_grid(block, available)
@@ -1543,11 +1552,11 @@ def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
             else:
                 plans.append(DiscordMessagePlan(content=page, embeds=[], files=[]))
         if details:
-            for index, embed in enumerate(_table_embeds(block)):
-                if index == 0:
-                    plans[-1] = replace(plans[-1], embeds=[embed])
-                else:
-                    plans.append(DiscordMessagePlan(content=None, embeds=[embed], files=[]))
+            grid = plans[-1]
+            first, *rest = _table_bullets(block, CHUNK_TARGET_CHARS - _units(grid.content) - 1)
+            if first:
+                plans[-1] = replace(grid, content=f"{grid.content}\n{first}")
+            plans.extend(DiscordMessagePlan(content=page, embeds=[], files=[]) for page in rest)
     return plans
 
 
