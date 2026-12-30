@@ -220,6 +220,18 @@ def test_reader_answers_report_passes_without_legacy_metadata_lines():
     assert validate_report_text(READER_ANSWERS, label="answers.md") == []
 
 
+def test_reader_answers_preserve_content_tables_but_normalize_metadata():
+    table = "| 項目 | 內容 |\n|:---|---:|\n| 範例 | 測試 |\n"
+    for heading in ("## 💡", "## 🧭"):
+        pos = READER_ANSWERS.index("\n", READER_ANSWERS.index(heading)) + 1
+        assert validate_report_text(READER_ANSWERS[:pos] + table + READER_ANSWERS[pos:]) == []
+    assert validate_report_text(READER_ANSWERS + "- **證據限制**：兩項研究\n\n" + table) == []
+    opening = READER_ANSWERS.replace("## 💡", table + "\n## 💡")
+    assert any("fixed fields" in e for e in validate_report_text(opening))
+    quoted = READER_ANSWERS.replace("- **來源**", "> **來源**")
+    assert any("來源" in e for e in validate_report_text(quoted))
+
+
 def test_reader_answers_must_have_score_and_clear_verdicts():
     broken = (
         READER_ANSWERS.replace("3 / 5，`goals.md`", "有，`goals.md`")

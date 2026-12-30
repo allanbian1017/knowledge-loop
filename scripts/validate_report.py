@@ -133,6 +133,17 @@ def _validate_reader_answers(section_map: dict[str, tuple[str, str, int]], *, la
     errors: list[str] = []
     s30_body = section_map["summary_30s"][1]
 
+    for key in ("summary_30s", "kb", "evidence"):
+        if key not in section_map:
+            continue
+        heading, body, _ = section_map[key]
+        if key in ("summary_30s", "kb") and re.search(
+            r"(?m)^[ \t]*\|?[ \t]*:?-+:?[ \t]*\|[ \t]*:?-+:?[ \t]*(?:\||$)", body
+        ):
+            errors.append(f"{label}: '## {heading}' must use fixed fields instead of a table")
+        if key == "evidence" and not re.match(r"^-\s+\*\*來源\*\*[：:][ \t]*\S", body):
+            errors.append(f"{label}: '## {heading}' must start with a '- **來源**：' bullet")
+
     prose = [
         ln
         for ln in s30_body.splitlines()
