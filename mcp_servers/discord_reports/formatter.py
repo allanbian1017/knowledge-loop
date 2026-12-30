@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+import unicodedata
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from itertools import zip_longest
 from pathlib import Path
 
-from .table_renderer import is_pillow_available, render_mermaid_png, render_table_png
+from .table_renderer import is_pillow_available, render_mermaid_png
+
+Table = tuple[list[str], list[list[str]]]
 
 MAX_CONTENT_CHARS = 2000
 CHUNK_TARGET_CHARS = 1900
+TABLE_WIDTH = 34  # Latin characters that fit a narrow Discord panel; an Android phone fits 36.
+# Extra lines a table may grow by to keep one more English word whole.
+SPLIT_WORD_COST = 5
+# Discord draws a CJK character 1.67 Latin columns wide on desktop and 1.57 on Android.
+CJK_WIDTHS = (5 / 3, 1.57)
 
 MAX_EMBED_TITLE = 256
 MAX_EMBED_DESC = 4096
@@ -54,12 +64,12 @@ _DETAILS_BLOCK_RE = re.compile(
 _HTML_TAG_RE = re.compile(r"</?(?:details|summary|b|strong|br)\b[^>]*>", re.IGNORECASE)
 _MD_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)]+)\)")
 _URL_RE = re.compile(r"https?://[^\s)>]+")
-_TABLE_SEP_RE = re.compile(r"^\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*$")
+_TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 
 
 @dataclass(frozen=True)
 class InMemoryAttachment:
-    """Binary attachment generated in memory (e.g., rendered PNG table image)."""
+    """Binary attachment generated in memory (e.g., rendered Mermaid diagram)."""
 
     filename: str
     content: bytes
@@ -81,7 +91,7 @@ class SourceReport:
     key_points: list[str] = field(default_factory=list)
     overview_bullets: list[str] = field(default_factory=list)
     overview_subtext_lines: list[str] = field(default_factory=list)
-    overview_table: tuple[list[str], list[list[str]]] | None = None
+    overview_table: Table | None = None
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
     deep_dives: list[tuple[str, str]] = field(default_factory=list)
@@ -98,6 +108,7 @@ class SourceReport:
     adoption_intelligence: str = ""
     kb_recommendation: str = ""
     evidence_and_source: str = ""
+    overview_markdown: str = ""
 
 
 @dataclass(frozen=True)
@@ -114,7 +125,7 @@ class DistillationReport:
     pillars: list[tuple[str, str]]
     is_legacy: bool
     overview_subtext_lines: list[str] = field(default_factory=list)
-    overview_table: tuple[list[str], list[list[str]]] | None = None
+    overview_table: Table | None = None
     mermaid_flows: list[str] = field(default_factory=list)
     mermaid_blocks: list[str] = field(default_factory=list)
     is_v6: bool = False
@@ -122,6 +133,7 @@ class DistillationReport:
     key_points_markdown: str = ""
     adoption_highlights: str = ""
     evidence_notes: str = ""
+    overview_markdown: str = ""
 
 
 @dataclass(frozen=True)
@@ -187,51 +199,59 @@ def _split_table_row(line: str) -> list[str]:
     stripped = line.strip()
     if stripped.startswith("|"):
         stripped = stripped[1:]
-    if stripped.endswith("|"):
+    if stripped.endswith("|") and not stripped.endswith(r"\|"):
         stripped = stripped[:-1]
-    return [cell.strip() for cell in stripped.split("|")]
+    return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", stripped)]
 
 
-def extract_first_gfm_table(lines: list[str]) -> tuple[list[str], list[list[str]]] | None:
-    """Extract the first GFM table (headers, rows) from a list of Markdown lines."""
-    i = 0
-    while i + 1 < len(lines):
-        if "|" in lines[i] and _TABLE_SEP_RE.match(lines[i + 1]):
-            headers = _split_table_row(lines[i])
-            rows: list[list[str]] = []
-            i += 2
-            while i < len(lines) and lines[i].strip().startswith("|") and "|" in lines[i].strip()[1:]:
-                cells = _split_table_row(lines[i])
-                if cells and any(c for c in cells):
+def _markdown_blocks(text: str) -> Iterator[str | Table]:
+    """Yield prose and GFM tables in reading order, leaving fenced examples alone."""
+    lines = text.splitlines()
+    start = i = 0
+    fence = ""
+    while i < len(lines):
+        line = lines[i].strip()
+        if fence:
+            if len(line) >= len(fence) and not line.strip(fence[0]):
+                fence = ""
+        elif match := re.match(r"^(`{3,}|~{3,})", line):
+            fence = match[1]
+        elif i + 1 < len(lines) and "|" in line and "|" in lines[i + 1] and _TABLE_SEP_RE.fullmatch(lines[i + 1]):
+            headers = _split_table_row(line)
+            end = i + 2
+            rows = []
+            while end < len(lines) and "|" in lines[end]:
+                if lines[end].lstrip().startswith(("#", "```", "~~~")):
+                    break
+                cells = _split_table_row(lines[end])
+                if any(cells):
                     rows.append(cells)
-                i += 1
-            if headers and rows:
-                return headers, rows
-            return None
+                end += 1
+            if rows and len(headers) == len(_split_table_row(lines[i + 1])):
+                if start < i:
+                    yield "\n".join(lines[start:i])
+                yield headers, rows
+                start = i = end
+                continue
         i += 1
-    return None
+    if start < len(lines):
+        yield "\n".join(lines[start:])
+
+
+def extract_first_gfm_table(lines: list[str]) -> Table | None:
+    return next((b for b in _markdown_blocks("\n".join(lines)) if isinstance(b, tuple)), None)
 
 
 def _convert_gfm_tables(text: str, *, style: str = "inline") -> str:
-    lines = text.splitlines()
-    out: list[str] = []
-    i = 0
-    while i < len(lines):
-        if (
-            i + 1 < len(lines)
-            and "|" in lines[i]
-            and _TABLE_SEP_RE.match(lines[i + 1])
-        ):
-            headers = _split_table_row(lines[i])
-            i += 2
-            while i < len(lines) and lines[i].strip().startswith("|") and "|" in lines[i].strip()[1:]:
-                cells = _split_table_row(lines[i])
-                if cells and any(c for c in cells):
-                    out.append(_format_table_row(headers, cells, style=style))
-                i += 1
-            continue
-        out.append(lines[i])
-        i += 1
+    if style == "preserve":
+        return text
+    out = []
+    for block in _markdown_blocks(text):
+        if isinstance(block, str):
+            out.append(block)
+        else:
+            headers, rows = block
+            out.extend(_format_table_row(headers, row, style=style) for row in rows)
     return "\n".join(out)
 
 
@@ -422,6 +442,8 @@ def sanitize_for_discord(
         return heading or body
 
     cleaned = _DETAILS_BLOCK_RE.sub(_details_repl, cleaned)
+    if table_style == "preserve":
+        cleaned = re.sub(r"<br\s*/?>", " / ", cleaned, flags=re.IGNORECASE)
     cleaned = _HTML_TAG_RE.sub("", cleaned)
     cleaned = _convert_gfm_tables(cleaned, style=table_style)
     cleaned = _replace_relative_links(cleaned)
@@ -525,7 +547,7 @@ def _extract_h3_subsections(lines: list[str]) -> list[tuple[str, str]]:
         body = sanitize_for_discord(
             "\n".join(current_body),
             convert_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         if current_title or body:
@@ -546,22 +568,6 @@ def _extract_h3_subsections(lines: list[str]) -> list[tuple[str, str]]:
     return subsections
 
 
-def _format_table_caption(
-    table: tuple[list[str], list[list[str]]] | None,
-    subtext_lines: list[str],
-) -> str:
-    """Build a guaranteed non-empty text caption pairing with overview_table.png so headings never render blank."""
-    if table is not None:
-        headers, rows = table
-        header_preview = " / ".join(h for h in headers[:4] if h)
-        if header_preview:
-            return f"-# 📊 表格摘要：共 {len(rows)} 項比較（{header_preview}），詳見下方圖片。"
-        return f"-# 📊 表格摘要：共 {len(rows)} 項比較，詳見下方圖片。"
-    if subtext_lines:
-        return "\n".join(subtext_lines[:4])
-    return "-# 📊 詳見下方比較圖表。"
-
-
 def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     """Parse a v3.0 (v6-aligned), v2.x Answer-First, or legacy Knowledge Distillation Markdown file."""
     raw = path.read_text(encoding="utf-8")
@@ -575,18 +581,21 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     overview_prose = sanitize_for_discord(
         "\n".join(overview_prose_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
     adoption_highlight_lines = _extract_section_lines(raw_clean, ("⚡ 今日高優先採用機會",))
     adoption_highlights = sanitize_for_discord(
         "\n".join(adoption_highlight_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
     evidence_lines = _extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源清單",))
     evidence_notes = sanitize_for_discord(
         "\n".join(evidence_lines),
         strip_mermaid=True,
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -613,7 +622,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
     key_points_markdown = sanitize_for_discord(
         "\n".join(key_point_lines),
         strip_mermaid=True,
-        table_style="subtext",
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -646,7 +655,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
             if _is_excluded_distillation_accordion(summary_title):
                 continue
             body = sanitize_for_discord(
-                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                match.group("body"), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if summary_title or body:
                 pillars.append((summary_title, body))
@@ -675,7 +684,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
                     )
                 continue
             sec_body = sanitize_for_discord(
-                "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if sec_body:
                 pillars.append((sec_title, sec_body))
@@ -692,6 +701,7 @@ def parse_distillation(path: Path, repo_root: Path) -> DistillationReport:
         is_legacy=is_legacy,
         overview_subtext_lines=overview_subtext_lines,
         overview_table=overview_table,
+        overview_markdown=sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True, table_style="preserve"),
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
         is_v6=is_v6,
@@ -805,7 +815,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
     key_points_markdown = sanitize_for_discord(
         "\n".join(key_point_lines),
         strip_mermaid=True,
-        table_style="subtext",
+        table_style="preserve",
         suppress_link_previews=True,
     )
 
@@ -841,25 +851,25 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         personal_relevance = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("🧭 對我的意義",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         adoption_intelligence = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("⚡ Adoption Intelligence",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         kb_recommendation = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("📚 知識庫收藏建議",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
         evidence_and_source = sanitize_for_discord(
             "\n".join(_extract_section_lines(raw_clean, ("⚖️ 證據邊界與來源資訊",))),
             strip_mermaid=True,
-            table_style="subtext",
+            table_style="preserve",
             suppress_link_previews=True,
         )
     else:
@@ -868,7 +878,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
             if _is_excluded_source_accordion(summary_title):
                 continue
             body = sanitize_for_discord(
-                match.group("body"), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                match.group("body"), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
             )
             if summary_title or body:
                 deep_dives.append((summary_title, body))
@@ -886,7 +896,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
                 ):
                     continue
                 sec_body = sanitize_for_discord(
-                    "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="subtext", suppress_link_previews=True
+                    "\n".join(sec_lines[1:]), convert_mermaid=True, table_style="preserve", suppress_link_previews=True
                 )
                 if sec_body:
                     deep_dives.append((sec_title, sec_body))
@@ -904,6 +914,7 @@ def parse_source_report(path: Path, category: str, repo_root: Path) -> SourceRep
         overview_bullets=overview_bullets,
         overview_subtext_lines=overview_subtext_lines,
         overview_table=overview_table,
+        overview_markdown=sanitize_for_discord("\n".join(overview_lines), strip_mermaid=True, table_style="preserve"),
         mermaid_flows=mermaid_flows,
         mermaid_blocks=mermaid_blocks,
         deep_dives=deep_dives,
@@ -1310,8 +1321,7 @@ def _build_source_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     return plans
 
@@ -1368,29 +1378,239 @@ def _build_distillation_post_plans(
             heading = f"### {title}" if title else ""
             pillar_sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_dive_text = "## 🔍 主題深入解構\n\n" + "\n\n".join(pillar_sections)
-        for chunk in chunk_text(deep_dive_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_dive_text))
 
     return plans
 
 
-def _render_overview_table_attachment(
-    table: tuple[list[str], list[list[str]]] | None,
-    *,
-    title: str | None = None,
-) -> InMemoryAttachment | None:
-    if table is None or not is_pillow_available():
-        return None
+def _units(text: str) -> int:
+    """Use a conservative UTF-16 budget for emoji and other supplementary characters."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _char_counts(text: str) -> tuple[int, int]:
+    """Count wide CJK characters and Latin characters, ignoring combining marks."""
+    chars = [ch for ch in text if unicodedata.category(ch) not in ("Mn", "Me", "Cf")]
+    wide = sum(unicodedata.east_asian_width(ch) in ("W", "F") for ch in chars)
+    return wide, len(chars) - wide
+
+
+def _display_width(text: str) -> int:
+    """Measure text in thirds of a Latin column, using the wider desktop ratio."""
+    wide, latin = _char_counts(text)
+    return 5 * wide + 3 * latin
+
+
+def _grid_line(parts: tuple[str, ...], widest: list[tuple[int, int]]) -> str:
+    """Pad cells to each column's widest line. Full-width spaces keep CJK aligned on every client."""
+    cells = []
+    drift = [0.0] * len(CJK_WIDTHS)
+    for text, (max_wide, max_latin) in zip(parts, widest):
+        wide, latin = _char_counts(text)
+        best = None
+        for full in range(max(max_wide - wide, 0) + 1):
+            half = round(max_latin - latin + (max_wide - wide - full) * CJK_WIDTHS[0])
+            for spaces in range(max(half - 1, 0), max(half + 1, 0) + 1):
+                # Carry rounding errors forward so they cannot add up across columns.
+                offsets = [
+                    d + (wide + full - max_wide) * ratio + latin + spaces - max_latin
+                    for d, ratio in zip(drift, CJK_WIDTHS)
+                ]
+                error = max(map(abs, offsets))
+                if best is None or error < best[0]:
+                    best = (error, offsets, full, spaces)
+        _, drift, full, spaces = best
+        cells.append(text + "\u3000" * full + " " * spaces)
+    return " | ".join(cells).rstrip()
+
+
+def _grid_cell(cell: str) -> str:
+    # Code fences do not render Markdown. Clickable links go below the grid.
+    text = _MD_LINK_RE.sub(r"\1", cell).replace("**", "").replace("`", "")
+    text = " ".join(text.split()) or "—"
+    # Line breaks arrive as " / ". Put each item of a list inside a cell on its own line.
+    return text.replace(" / • ", "\n• ")
+
+
+# Compound names may wrap after a hyphen, underscore or slash. Dates and options stay whole.
+_WORD_BREAK_RE = re.compile(r"(?<=[A-Za-z0-9][-_/])(?=[A-Za-z])")
+
+
+def _word_widths(text: str) -> list[int]:
+    """Measure the Latin pieces that should not be split across lines."""
+    return [_display_width(part) for run in re.findall(r"[!-~]+", text) for part in _WORD_BREAK_RE.split(run)]
+
+
+def _cell_lines(text: str, width: int) -> list[str]:
+    """Wrap a cell without losing text, keeping words and punctuation together where they fit."""
+    if _display_width(text) > width:
+        # Start each clause on its own line so parallel examples stay distinct.
+        text = re.sub(r"；(?!\n|$)", "；\n", text)
+    lines = []
+    for line in text.split("\n"):
+        while _display_width(line) > width:
+            used = 0
+            for end, ch in enumerate(line):
+                used += _display_width(ch)
+                if used > width:
+                    break
+            end = max(end, 1)
+            cut = end
+            while cut > 0 and re.match(r"[!-~]{2}", line[cut - 1 : cut + 1]) and not _WORD_BREAK_RE.match(line, cut):
+                cut -= 1
+            cut = cut or end
+            while cut > 1 and (line[cut] in "，。、；：！？）」』》】％…" or line[cut - 1] in "（「『《【"):
+                cut -= 1
+            lines.append(line[:cut].rstrip())
+            line = line[cut:].lstrip()
+        lines.append(line)
+    return lines
+
+
+def _column_widths(cells: list[list[str]]) -> list[int]:
+    """Fit the table width, giving spare room to the columns that need it to stay short and keep words whole."""
+    columns = list(zip_longest(*cells, fillvalue="—"))
+    natural = [max(_display_width(line) for cell in col for line in cell.split("\n")) for col in columns]
+    natural = [max(1, width) for width in natural]
+    # Leave room for the padding error that _grid_line cannot remove.
+    budget = max(3 * TABLE_WIDTH - 9 * (len(columns) - 1) - 2, 5 * len(columns))
+    if sum(natural) <= budget:
+        return natural
+
+    words = [[width for cell in col for width in _word_widths(cell)] for col in columns]
+
+    def layout(i: int, width: int) -> tuple[list[int], int]:
+        """Return the line count of each cell, and how many words the width would split."""
+        return [len(_cell_lines(cell, width)) for cell in columns[i]], sum(word > width for word in words[i])
+
+    def cost(layouts: list[tuple[list[int], int]]) -> int:
+        height = sum(map(max, zip(*(heights for heights, _ in layouts))))
+        return height + SPLIT_WORD_COST * sum(splits for _, splits in layouts)
+
+    # Four Chinese characters is the narrowest column that still reads as phrases.
+    widths = [min(width, 20, budget // len(columns) // 5 * 5) for width in natural]
+    layouts = [layout(i, width) for i, width in enumerate(widths)]
+    while (spare := budget - sum(widths)) > 0:
+        current = cost(layouts)
+        best = None
+        for i, width in enumerate(widths):
+            if width >= natural[i]:
+                continue
+            # Try one more Chinese character, or enough room for a whole word.
+            top = min(natural[i], width + spare)
+            for wider in {min(width + 5, top), *(word for word in words[i] if width < word <= top)}:
+                trial = layout(i, wider)
+                saved = current - cost([*layouts[:i], trial, *layouts[i + 1 :]])
+                score = (saved / (wider - width), natural[i] / width, -wider)
+                if best is None or score > best[0]:
+                    best = (score, i, wider, trial)
+        if best is None:
+            break
+        _, i, widths[i], layouts[i] = best
+    return widths
+
+
+def _table_grid(table: Table, available: int) -> list[str]:
+    """Put every cell in one grid. Repeat the header after page breaks."""
     headers, rows = table
-    try:
-        png_bytes = render_table_png(headers, rows, title=title)
-    except Exception:
-        return None
-    return InMemoryAttachment(
-        filename="overview_table.png",
-        content=png_bytes,
-        content_type="image/png",
-    )
+    cells = [[_grid_cell(c) for c in row] for row in [headers, *rows]]
+    widths = _column_widths(cells)
+
+    wrapped = [[_cell_lines(row[i] if i < len(row) else "—", w) for i, w in enumerate(widths)] for row in cells]
+    widest = [
+        max((_char_counts(line) for row in wrapped for line in row[i]), key=lambda n: 5 * n[0] + 3 * n[1])
+        for i in range(len(widths))
+    ]
+
+    def render(row: list[list[str]]) -> list[str]:
+        return [_grid_line(parts, widest) for parts in zip_longest(*row, fillvalue="")]
+
+    # An unbroken rule cannot disagree with the column separators on any client.
+    total = sum(5 * wide + 3 * latin for wide, latin in widest) + 9 * (len(widest) - 1)
+    rule = "-" * min(TABLE_WIDTH, -(-total // 3))
+    header = "\n".join([*render(wrapped[0]), rule])
+    entries = [render(row) for row in wrapped[1:]]
+    # Keep a small comparison together even if it needs a separate message.
+    divider = f"\n{rule}\n" if any(len(entry) > 1 for entry in entries) else "\n"
+    complete = f"```\n{header}\n{divider.join(map(chr(10).join, entries))}\n```"
+    if _units(complete) <= CHUNK_TARGET_CHARS:
+        return [complete]
+
+    pages = []
+    page = header
+    limit = available if _units("\n".join([header, *entries[0]])) + 8 <= available else CHUNK_TARGET_CHARS
+    for entry in entries:
+        separator = divider if page != header else "\n"
+        if page != header and _units(page + separator + "\n".join(entry)) + 8 > limit:
+            pages.append(f"```\n{page}\n```")
+            limit = CHUNK_TARGET_CHARS
+            page = header
+            separator = "\n"
+        for line in entry:
+            # Only a row longer than a whole message is split.
+            if _units(page + separator + line) + 8 > limit:
+                pages.append(f"```\n{page}\n```")
+                limit = CHUNK_TARGET_CHARS
+                page = header
+            page += separator + line
+            separator = "\n"
+    pages.append(f"```\n{page}\n```")
+    return pages
+
+
+def _table_links(table: Table) -> str:
+    """List the links a code block cannot make clickable."""
+    links = []
+    for cell in (c for row in [table[0], *table[1]] for c in row):
+        links.extend(m[0] for m in _MD_LINK_RE.finditer(cell))
+        links.extend(f"<{url}>" for url in _URL_RE.findall(_MD_LINK_RE.sub("", cell)))
+    return "\n".join(f"- {link}" for link in dict.fromkeys(links))
+
+
+def _overview_markdown(report: SourceReport | DistillationReport) -> str:
+    """Accept parsed reports and callers supplying only the legacy table or fallback lines."""
+    if report.overview_markdown:
+        return report.overview_markdown
+    if report.overview_table:
+        headers, rows = report.overview_table
+        lines = [headers, ["---"] * len(headers), *rows]
+        return "\n".join("| " + " | ".join(cell.replace("|", r"\|") for cell in row) + " |" for row in lines)
+    return "\n".join(report.overview_subtext_lines)
+
+
+def _markdown_plans(text: str) -> list[DiscordMessagePlan]:
+    """Keep prose and table grids in reading order."""
+    plans = []
+    for block in _markdown_blocks(text):
+        if isinstance(block, str):
+            for chunk in chunk_text(block):
+                plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+            continue
+
+        previous = plans[-1] if plans else None
+        prefix = previous.content + "\n" if previous and previous.content else ""
+        available = CHUNK_TARGET_CHARS - _units(prefix)
+        pages = _table_grid(block, available)
+        for i, page in enumerate(pages):
+            if i == 0 and previous and _units(page) <= available:
+                plans[-1] = replace(previous, content=prefix + page)
+            else:
+                if i == 0 and previous:
+                    # Move a heading along with the table it introduces.
+                    body, _, heading = previous.content.rpartition("\n")
+                    if heading.startswith("#") and _units(f"{heading}\n{page}") <= MAX_CONTENT_CHARS:
+                        page = f"{heading}\n{page}"
+                        plans.pop()
+                        if body.strip():
+                            plans.append(replace(previous, content=body.rstrip()))
+                plans.append(DiscordMessagePlan(content=page, embeds=[], files=[]))
+        for chunk in chunk_text(_table_links(block)):
+            last = plans[-1]
+            if _units(last.content) + 1 + _units(chunk) <= CHUNK_TARGET_CHARS:
+                plans[-1] = replace(last, content=f"{last.content}\n{chunk}")
+            else:
+                plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+    return plans
 
 
 def _render_mermaid_attachments(mermaid_blocks: list[str]) -> list[InMemoryAttachment]:
@@ -1468,24 +1688,16 @@ def _build_markdown_source_post_plans(
         if src.key_points:
             opener_parts.append("\n## 💡 核心重點\n" + "\n".join(src.key_points))
 
-    table_img = _render_overview_table_attachment(src.overview_table)
     mermaid_imgs = _render_mermaid_attachments(src.mermaid_blocks)
 
     if not mermaid_imgs:
         for flow in src.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
-    # Never emit a bare `## 📊 一張表看懂` heading with empty body
-    if table_img is not None:
-        caption = _format_table_caption(src.overview_table, src.overview_subtext_lines)
-        opener_parts.append(f"\n## 📊 一張表看懂\n{caption}")
-    elif src.overview_subtext_lines:
-        opener_parts.append("\n## 📊 一張表看懂\n" + "\n".join(src.overview_subtext_lines))
+    if overview := _overview_markdown(src):
+        opener_parts.append("\n## 📊 一張表看懂\n" + overview)
 
     opener_text = _suppress_link_previews("\n".join(opener_parts).strip())
-    opener_chunks = chunk_text(opener_text, limit=CHUNK_TARGET_CHARS)
-    if not opener_chunks:
-        opener_chunks = [f"# {src.title}"]
 
     emoji = CATEGORY_EMOJI.get(src.category, "📄")
     tname = (
@@ -1494,19 +1706,10 @@ def _build_markdown_source_post_plans(
         else None
     )
 
-    last_idx = len(opener_chunks) - 1
-    plans: list[DiscordMessagePlan] = []
-    for idx, chunk in enumerate(opener_chunks):
-        plans.append(
-            DiscordMessagePlan(
-                content=chunk,
-                embeds=[],
-                files=[src.path] if (idx == 0 and attach_markdown) else [],
-                thread_name=tname if idx == 0 else None,
-                is_primary_thread=False,
-                inline_files=[table_img] if (idx == last_idx and table_img is not None) else [],
-            )
-        )
+    plans = _markdown_plans(opener_text)
+    plans[0] = replace(
+        plans[0], thread_name=tname, files=[src.path] if attach_markdown else []
+    )
 
     # Give each Mermaid PNG its own dedicated full-width message so Discord doesn't shrink it into a 2-up grid
     for idx, m_img in enumerate(mermaid_imgs, start=1):
@@ -1527,8 +1730,7 @@ def _build_markdown_source_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     # Reply 2 (v6.0): Personal Relevance + Adoption Intelligence
     if src.is_v6 and (src.personal_relevance or src.adoption_intelligence):
@@ -1537,8 +1739,7 @@ def _build_markdown_source_post_plans(
             adopt_parts.append(f"## 🧭 對我的意義（Personal Relevance）\n{src.personal_relevance}")
         if src.adoption_intelligence:
             adopt_parts.append(f"## ⚡ Adoption Intelligence｜如何採用\n{src.adoption_intelligence}")
-        for chunk in chunk_text("\n\n".join(adopt_parts), limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans("\n\n".join(adopt_parts)))
 
     # Reply 3 (v6.0): Knowledge Base Recommendation + Evidence & Source Metadata
     if src.is_v6 and (src.kb_recommendation or src.evidence_and_source):
@@ -1547,8 +1748,7 @@ def _build_markdown_source_post_plans(
             kb_parts.append(f"## 📚 知識庫收藏建議\n{src.kb_recommendation}")
         if src.evidence_and_source:
             kb_parts.append(f"## ⚖️ 證據邊界與來源資訊\n{src.evidence_and_source}")
-        for chunk in chunk_text("\n\n".join(kb_parts), limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans("\n\n".join(kb_parts)))
 
     return plans
 
@@ -1582,24 +1782,16 @@ def _build_markdown_distillation_post_plans(
         if dist.key_points:
             opener_parts.append("\n## 💡 今日核心重點\n" + "\n".join(dist.key_points))
 
-    table_img = _render_overview_table_attachment(dist.overview_table)
     mermaid_imgs = _render_mermaid_attachments(dist.mermaid_blocks)
 
     if not mermaid_imgs:
         for flow in dist.mermaid_flows:
             opener_parts.append(f"\n### 🔄 系統流程\n{flow}")
 
-    # Never emit a bare `## 📊 跨來源主題速覽` heading with empty body
-    if table_img is not None:
-        caption = _format_table_caption(dist.overview_table, dist.overview_subtext_lines)
-        opener_parts.append(f"\n## 📊 跨來源主題速覽\n{caption}")
-    elif dist.overview_subtext_lines:
-        opener_parts.append("\n## 📊 跨來源主題速覽\n" + "\n".join(dist.overview_subtext_lines))
+    if overview := _overview_markdown(dist):
+        opener_parts.append("\n## 📊 跨來源主題速覽\n" + overview)
 
     opener_text = _suppress_link_previews("\n".join(opener_parts).strip())
-    opener_chunks = chunk_text(opener_text, limit=CHUNK_TARGET_CHARS)
-    if not opener_chunks:
-        opener_chunks = [f"# {dist.title}"]
 
     tname = (
         truncate(f"📰 Daily Digest — {bundle.date}", MAX_THREAD_NAME)
@@ -1607,19 +1799,10 @@ def _build_markdown_distillation_post_plans(
         else None
     )
 
-    last_idx = len(opener_chunks) - 1
-    plans: list[DiscordMessagePlan] = []
-    for idx, chunk in enumerate(opener_chunks):
-        plans.append(
-            DiscordMessagePlan(
-                content=chunk,
-                embeds=[],
-                files=[dist.path] if (idx == 0 and attach_markdown) else [],
-                thread_name=tname if idx == 0 else None,
-                is_primary_thread=(idx == 0),
-                inline_files=[table_img] if (idx == last_idx and table_img is not None) else [],
-            )
-        )
+    plans = _markdown_plans(opener_text)
+    plans[0] = replace(
+        plans[0], thread_name=tname, files=[dist.path] if attach_markdown else [], is_primary_thread=True
+    )
 
     for idx, m_img in enumerate(mermaid_imgs, start=1):
         heading = "### 🔄 系統流程" if len(mermaid_imgs) == 1 else f"### 🔄 系統流程 ({idx}/{len(mermaid_imgs)})"
@@ -1638,13 +1821,11 @@ def _build_markdown_distillation_post_plans(
             heading = f"### {heading_title}" if heading_title else ""
             sections.append(f"{heading}\n{body}".strip() if heading else body)
         deep_text = "## 🔍 主題深入解構\n\n" + "\n\n".join(sections)
-        for chunk in chunk_text(deep_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(deep_text))
 
     if dist.is_v6 and dist.evidence_notes:
         ev_text = f"## ⚖️ 證據邊界與來源清單\n{dist.evidence_notes}"
-        for chunk in chunk_text(ev_text, limit=CHUNK_TARGET_CHARS):
-            plans.append(DiscordMessagePlan(content=chunk, embeds=[], files=[]))
+        plans.extend(_markdown_plans(ev_text))
 
     return plans
 
@@ -1669,7 +1850,7 @@ def build_daily_delivery_plan(
     plans: list[DiscordMessagePlan] = []
 
     if mode == "per_report":
-        # Option C: Pure native Discord Markdown (zero Embed boxes, zero .md attachments by default).
+        # Native Markdown with aligned table grids. Markdown attachments remain opt-in.
         # Post individual source reports first, then Daily Digest last so it sits at top of Forum.
         for src in bundle.sources:
             plans.extend(
@@ -1754,7 +1935,7 @@ def build_single_report_plan(
     channel_type: str = "forum",
     thread_id: str | None = None,
 ) -> list[DiscordMessagePlan]:
-    """Build validated Discord message plan(s) for a single Markdown report file (Option C native Markdown)."""
+    """Build validated Discord message plan(s) for a single Markdown report file (Markdown with aligned table grids)."""
     if channel_type not in VALID_CHANNEL_TYPES:
         raise ValueError(
             f"Unsupported channel_type '{channel_type}': expected one of {sorted(VALID_CHANNEL_TYPES)}"

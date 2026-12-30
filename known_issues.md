@@ -31,3 +31,6 @@ Generic macOS, sandbox, and CLI environment failures and workarounds. Read at se
 
 ## python_testing
 - **[pytest_recording urllib3 incompatibility]**: `pytest` fails with `AttributeError: module 'urllib3.connectionpool' has no attribute 'VerifiedHTTPSConnection'` when a global `pytest-recording` plugin conflicts with system `urllib3` → Pass `-p no:recording` when invoking `pytest`.
+
+## ci
+- **[GitHub-hosted macOS runner shortage]**: The `verify` job is cancelled after 15 minutes with zero steps run and `The job was not acquired by Runner of type hosted` — macOS arm64 runners are short of capacity → Run CI on `ubuntu-latest`.
