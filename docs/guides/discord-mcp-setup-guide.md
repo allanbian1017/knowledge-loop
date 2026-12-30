@@ -8,6 +8,10 @@ This guide walks you through setting up Discord (a Forum channel + Webhook) and 
 
 Every time `daily-workflow` finishes distilling today's reports (Step 5), **Step 6 (`deliver-discord-reports`)** calls the local `discord-reports` MCP server to publish a clean, readable digest into Discord:
 
+In the default `per_report` mode, each report opens a Forum post. The Daily Digest appears last. The MCP aligns comparison columns in fenced code blocks. Long cells wrap inside their column, and links are listed below the table. Long tables continue in the same thread with repeated headers. Use `dry_run=true` to inspect `payload_preview` without posting.
+
+The following example illustrates the alternative single-thread digest with source attachments enabled.
+
 1. **Opener Forum Post (`📰 Daily Digest — YYYY-MM-DD`)**: Contains the v5.0 Answer-First Distillation Embed (`🎯 今日一句話結論`, `⚡ 本週唯一行動`, `💡 今日核心重點`, `📊 跨來源主題速覽`), a clickable Processed Reports Index, and the attached `Knowledge_Distillation_YYYY_MM_DD.md` file.
 2. **In-Thread Deep Dives**: Cleaned pillar breakdowns (`<details>` tags and GFM tables converted for Discord readability), automatically chunked within Discord's 2,000-character limit.
 3. **In-Thread `.md` Archive**: Each report's `.md` file is sanitized in memory before upload (stripping HTML `<details>/<summary>/<b>` tags and flattening tables so Discord's inline file preview reads cleanly, while keeping your local repo `.md` files untouched).
@@ -202,7 +206,7 @@ When you run `"run my daily workflow"`, **Step 6 (`deliver-discord-reports`)** r
 
 | Mode | Forum Posts Created | Distillation Embed + `.md` | Individual Report Rendering | Individual `.md` Files (`include_source_files=True`) |
 |---|---|---|---|---|
-| **`per_report`** *(Default)* | 1 per source report + 1 top Daily Digest post | Pure native Discord Markdown (`# / ## / ### / -#`, full-width dark-mode PNGs for `📊` tables & `🔄` Mermaid diagrams, zero Embed boxes, posted last at top) | Full-width native Discord Markdown (`🎯` + `⭐ (N/5)` + `💡` + dark-mode PNG `📊` table + dark-mode PNG `🔄` Mermaid flowchart + chunked `🔍 深入解構`) | Optional (`include_source_files=False` by default; `overview_table.png` & `diagram_N.png` attached inline) |
+| **`per_report`** *(Default)* | 1 per source report + 1 top Daily Digest post | Native Markdown with aligned tables, posted last | Each table is one aligned code block with its full text. Links are listed below it. Mermaid diagrams use PNG with a text fallback. | Optional (`include_source_files=False` by default). Tables require no file uploads. |
 | **`digest`** | 1 daily thread | Yes | 1-line index in opener Embed | Yes (batched ≤10 files/msg in thread) |
 | **`distillation_only`** | 1 daily thread | Yes | No | No |
 | **`full`** | 1 daily thread | Yes | Summary Embed cards inside the single daily thread | Yes (batched ≤10 files/msg in thread) |

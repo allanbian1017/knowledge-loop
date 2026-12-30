@@ -22,7 +22,7 @@ Publishes daily-workflow intelligence reports (Knowledge Distillation + all dail
 
 - **Daily Bundle (Default)**: Call `discord_publish_daily_reports`:
   - `date`: `"YYYY-MM-DD"` (optional; defaults to today's local date)
-  - `mode`: `"per_report"` (default — **Pure Native Discord Markdown, no Embed boxes, no `.md` attachments**: opens 1 Forum post per source report and 1 top `📰 Daily Digest — YYYY-MM-DD` post with `# / ## / ### / -#` headings, 2-line structured table cards, Unicode Mermaid step flows, angle-bracketed links, and chunked `🔍 深入解構` replies; also supports `"digest"`, `"distillation_only"`, `"full"`)
+  - `mode`: `"per_report"` (default). Open one Forum post per source, then the Daily Digest. The MCP sends Markdown prose, aligned code-block tables and separate Mermaid diagrams. Other modes are `"digest"`, `"distillation_only"` and `"full"`.
   - `include_source_files`: `false` (default; set `true` only if you also want `.md` files attached)
   - `force`: `false` (set `true` only if the user explicitly asks to resend an already-delivered date)
   - `dry_run`: `false` (set `true` when the user asks to preview payloads without posting)
@@ -30,8 +30,10 @@ Publishes daily-workflow intelligence reports (Knowledge Distillation + all dail
 - **Single Report File**: If the user specifies one report path under `$DATA_REPO/reports/`, call `discord_send_report_file`:
   - `report_path`: workspace-relative path under `$DATA_REPO/reports/` (e.g., `$DATA_REPO/reports/Website_2026_11_25/article.md`)
   - `thread_id`: optional existing Discord Forum thread ID
-  - `attach_markdown`: `false` (default; sends pure native Discord Markdown)
+  - `attach_markdown`: `false` (default, sends Markdown with aligned tables)
   - `dry_run`: `false`
+
+For `per_report` and single reports, pass the original Markdown to the MCP. Leave comparison tables in place, including tables within report sections. The MCP puts every cell in one aligned code block, wraps long cells and lists any links below it. Long tables continue in the same thread with repeated headers. Wide tables read best with four columns or fewer. Never prepare or attach table screenshots. Mermaid diagrams still use PNG with a text fallback. A dry run shows the code blocks.
 
 ### Step 3 — Report Receipt
 
