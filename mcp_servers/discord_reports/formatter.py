@@ -88,6 +88,8 @@ class SourceReport:
     is_v6: bool = False
     zh_subject: str = ""
     summary_30s: str = ""
+    # v6.3+: `summary_30s` already holds the score, action, and save answers
+    has_reader_answers: bool = field(default=False, kw_only=True)
     background_context: str = ""
     rating_reason: str = ""
     recommended_action: str = ""
@@ -96,8 +98,6 @@ class SourceReport:
     adoption_intelligence: str = ""
     kb_recommendation: str = ""
     evidence_and_source: str = ""
-    # v6.3+: `summary_30s` already holds the score, action, and save answers
-    has_reader_answers: bool = False
 
 
 @dataclass(frozen=True)
