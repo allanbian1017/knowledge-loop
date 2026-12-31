@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -792,6 +794,86 @@ def test_webhook_token_redaction_and_path_containment(tmp_path: Path, monkeypatc
     )
     assert res_net["status"] == "error"
     assert "MySuperSecretToken999" not in res_net["error"]
+
+
+# Runs in a fresh interpreter so it sees the process's real output, not pytest's logging setup.
+_SEND_WITH_LOGGING_SCRIPT = """
+import json, logging, sys
+from pathlib import Path
+
+import httpcore
+import httpx
+
+from mcp_servers.discord_reports.server import _send_report_file_impl
+
+outcome, setup, root, log_file = sys.argv[1:]
+
+# What the MCP SDK does when it creates the server. CI has no SDK, so do it here too.
+logging.basicConfig(level="INFO", format="%(message)s", handlers=[logging.StreamHandler()])
+if setup == "reconfigured":
+    logging.basicConfig(level="DEBUG", force=True)
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel("DEBUG")
+    logging.getLogger().addHandler(logging.FileHandler(log_file))
+
+
+def respond(request):
+    if outcome == "http_error":
+        return httpx.Response(404, text=f"Unknown webhook {request.url}")
+    if outcome == "transport_error":
+        raise httpx.ConnectError(f"Cannot reach {request.url}", request=request)
+    return httpx.Response(200, json={"channel_id": "1"})
+
+
+transport = httpx.MockTransport(respond)
+if outcome == "httpcore":
+    transport = httpx.HTTPTransport()
+    reply = [b"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 2\\r\\n\\r\\n", b"{}"]
+    transport._pool = httpcore.ConnectionPool(network_backend=httpcore.MockBackend(reply))
+
+result = _send_report_file_impl(
+    "reports/Website_2026_11_25/ok.md",
+    repo_root=Path(root),
+    transport=transport,
+    sleep_fn=lambda _: None,
+)
+print(json.dumps(result))
+"""
+
+
+@pytest.mark.parametrize("setup", ["sdk_default", "reconfigured"])
+@pytest.mark.parametrize("outcome", ["success", "http_error", "transport_error", "httpcore"])
+def test_webhook_token_never_reaches_process_output_or_log_files(
+    tmp_path: Path, outcome: str, setup: str
+) -> None:
+    token = "FAKE_TOKEN_FOR_TEST"
+    _write(tmp_path / "reports" / "Website_2026_11_25" / "ok.md", SAMPLE_V5_SOURCE)
+    log_file = tmp_path / "server.log"
+
+    proc = subprocess.run(
+        [sys.executable, "-c", _SEND_WITH_LOGGING_SCRIPT, outcome, setup, str(tmp_path), str(log_file)],
+        cwd=REPO_ROOT,
+        env={**os.environ, "DISCORD_WEBHOOK_URL": f"https://discord.com/api/webhooks/111/{token}"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    logs = [proc.stderr]
+    if setup == "reconfigured":
+        logs.append(log_file.read_text(encoding="utf-8"))
+    for output in (proc.stdout, *logs):
+        assert token not in output
+
+    result = json.loads(proc.stdout)
+    assert result["status"] == ("sent" if outcome in ("success", "httpcore") else "error"), result
+    for log in logs:
+        # Prove logging was on, so this cannot pass just because nothing was logged.
+        if outcome != "transport_error":
+            assert "HTTP Request: POST https://discord.com/api/webhooks/111/***?wait=true" in log
+        if outcome == "httpcore" and setup == "reconfigured":
+            assert "send_request_headers.started" in log
 
 
 # --- AC-11, AC-12, AC-13: Skills, Workflow Integration, Hygiene & User Guide ---

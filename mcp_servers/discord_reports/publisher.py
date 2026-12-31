@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -34,6 +35,20 @@ def redact_webhook_url(text: str, raw_webhook_url: str | None = None) -> str:
         if token and len(token) > 6:
             redacted = redacted.replace(token, "***")
     return redacted
+
+
+class _RedactWebhookFilter(logging.Filter):
+    """Redact webhook tokens in log records before any handler sees them."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact_webhook_url(record.getMessage())
+        record.args = None
+        return True
+
+
+# httpx logs every request URL at INFO. Filter the logger itself, not its level or
+# handlers, so later logging setup cannot undo this.
+logging.getLogger("httpx").addFilter(_RedactWebhookFilter())
 
 
 def compute_content_sha256(repo_root: Path, files: list[Path]) -> str:
