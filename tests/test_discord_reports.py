@@ -798,7 +798,7 @@ def test_webhook_token_redaction_and_path_containment(tmp_path: Path, monkeypatc
 
 # Runs in a fresh interpreter so it sees the process's real output, not pytest's logging setup.
 _SEND_WITH_LOGGING_SCRIPT = """
-import json, logging, sys
+import json, logging, os, sys
 from pathlib import Path
 
 import httpcore
@@ -826,9 +826,14 @@ def respond(request):
 
 
 transport = httpx.MockTransport(respond)
-if outcome == "httpcore":
+if outcome in ("httpcore", "httpcore_redirect"):
     transport = httpx.HTTPTransport()
-    reply = [b"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 2\\r\\n\\r\\n", b"{}"]
+    status = "200 OK"
+    if outcome == "httpcore_redirect":
+        # httpcore logs response headers at DEBUG, and Location can repeat the webhook URL.
+        status = "301 Moved\\r\\nLocation: " + os.environ["DISCORD_WEBHOOK_URL"]
+    head = f"HTTP/1.1 {status}\\r\\nConnection: close\\r\\nContent-Length: 2\\r\\n\\r\\n"
+    reply = [head.encode(), b"{}"]
     transport._pool = httpcore.ConnectionPool(network_backend=httpcore.MockBackend(reply))
 
 result = _send_report_file_impl(
@@ -842,7 +847,7 @@ print(json.dumps(result))
 
 
 @pytest.mark.parametrize("setup", ["sdk_default", "reconfigured"])
-@pytest.mark.parametrize("outcome", ["success", "http_error", "transport_error", "httpcore"])
+@pytest.mark.parametrize("outcome", ["success", "http_error", "transport_error", "httpcore", "httpcore_redirect"])
 def test_webhook_token_never_reaches_process_output_or_log_files(
     tmp_path: Path, outcome: str, setup: str
 ) -> None:
@@ -867,13 +872,16 @@ def test_webhook_token_never_reaches_process_output_or_log_files(
         assert token not in output
 
     result = json.loads(proc.stdout)
-    assert result["status"] == ("sent" if outcome in ("success", "httpcore") else "error"), result
+    if outcome != "httpcore_redirect":
+        assert result["status"] == ("sent" if outcome in ("success", "httpcore") else "error"), result
     for log in logs:
         # Prove logging was on, so this cannot pass just because nothing was logged.
         if outcome != "transport_error":
             assert "HTTP Request: POST https://discord.com/api/webhooks/111/***?wait=true" in log
-        if outcome == "httpcore" and setup == "reconfigured":
-            assert "send_request_headers.started" in log
+        if outcome.startswith("httpcore") and setup == "reconfigured":
+            assert "receive_response_headers.complete" in log
+        if outcome == "httpcore_redirect" and setup == "reconfigured":
+            assert "(b'Location', b'https://discord.com/api/webhooks/111/***')" in log
 
 
 # --- AC-11, AC-12, AC-13: Skills, Workflow Integration, Hygiene & User Guide ---

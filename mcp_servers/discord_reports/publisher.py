@@ -46,9 +46,18 @@ class _RedactWebhookFilter(logging.Filter):
         return True
 
 
-# httpx logs every request URL at INFO. Filter the logger itself, not its level or
-# handlers, so later logging setup cannot undo this.
-logging.getLogger("httpx").addFilter(_RedactWebhookFilter())
+# httpx logs request URLs at INFO; httpcore logs response headers, such as a redirect's
+# Location, at DEBUG. Filter the loggers themselves, not their levels or handlers, so later
+# logging setup cannot undo this. Child loggers skip a parent's filters, so name each one.
+for _logger_name in (
+    "httpx",
+    "httpcore.connection",
+    "httpcore.http11",
+    "httpcore.http2",
+    "httpcore.proxy",
+    "httpcore.socks",
+):
+    logging.getLogger(_logger_name).addFilter(_RedactWebhookFilter())
 
 
 def compute_content_sha256(repo_root: Path, files: list[Path]) -> str:
