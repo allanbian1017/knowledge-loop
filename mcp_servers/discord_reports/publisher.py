@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -34,6 +35,29 @@ def redact_webhook_url(text: str, raw_webhook_url: str | None = None) -> str:
         if token and len(token) > 6:
             redacted = redacted.replace(token, "***")
     return redacted
+
+
+class _RedactWebhookFilter(logging.Filter):
+    """Redact webhook tokens in log records before any handler sees them."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact_webhook_url(record.getMessage())
+        record.args = None
+        return True
+
+
+# httpx logs request URLs at INFO; httpcore logs response headers, such as a redirect's
+# Location, at DEBUG. Filter the loggers themselves, not their levels or handlers, so later
+# logging setup cannot undo this. Child loggers skip a parent's filters, so name each one.
+for _logger_name in (
+    "httpx",
+    "httpcore.connection",
+    "httpcore.http11",
+    "httpcore.http2",
+    "httpcore.proxy",
+    "httpcore.socks",
+):
+    logging.getLogger(_logger_name).addFilter(_RedactWebhookFilter())
 
 
 def compute_content_sha256(repo_root: Path, files: list[Path]) -> str:
